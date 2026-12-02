@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "publicationKind": "OWNER_AUTHORIZED_REVIEW_SOURCE_NOT_FINAL_RELEASE",
-  "publicParent": "466df9f4095b09d781d3207cac6c650f5bd98cb6",
+  "publicParent": "02b11dea60b6171093ec7d600a6f093c44a68199",
   "validation": {
     "candidateBootstrapMethodsPassed": 308,
     "candidateSubtestEventsPassed": 286,
@@ -20,5 +20,12 @@
   "sourceChanges": "Adds current R1 Core, Application and Blazor source contracts and tests; historical outcomes are not newly executed cases.",
   "protectedPGWindow": "CLOSED",
   "mergeOrReleaseApprovedByThisFile": false,
-  "excludedVerificationScope": "Legacy/E2E/document-generation harness and controlled rotation-test/private inputs are not part of this sanitized public-source cohort."
+  "excludedVerificationScope": "Legacy/E2E/document-generation harness and controlled rotation-test/private inputs are not part of this sanitized public-source cohort.",
+  "publicPythonCohort": {
+    "originalSelected": 263,
+    "dependencyAvailable": 253,
+    "controlledUnavailable": 10,
+    "full263Green": false,
+    "purpose": "Restore missing pure attestation-module dependency; actual post-fix result is recorded separately."
+  }
 }

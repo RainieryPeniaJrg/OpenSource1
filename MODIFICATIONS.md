@@ -9,3 +9,7 @@ La copia añade Exhibit A a fuentes propias, avisos adyacentes donde el formato 
 ## Revision de fuente posterior
 
 Integra helpers y pruebas de contratos R1 (Application, Core y conversiones Blazor). El material y la aceptacion siguen pendientes; la comprobacion de bytes no equivale a ejecutar casos.
+
+## Correccion de dependencia de prueba publica
+
+Se distribuye tests/e2e/parte3-lab-guard.cjs, modulo puro de atestacion requerido por test_e2e_guard.py. No cambia los tests ni ejecuta Docker. Diez metodos de campana siguen requiriendo controles privados no publicados; no se crean recibos ficticios.
