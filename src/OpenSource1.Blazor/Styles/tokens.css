@@ -1,0 +1,26 @@
+/*
+Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
+
+All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
+*/
+/* AxionERP identity: preserve Inter and the existing brand blue. */
+:root {
+  --ax-color-brand: #2155d9;
+  --ax-color-brand-hover: #1a44c2;
+  --ax-color-surface: #fff;
+  --ax-color-canvas: #f8fafc;
+  --ax-color-text: #1e293b;
+  --ax-color-muted: #475569;
+  --ax-color-border: #cbd5e1;
+  --ax-space-1: .25rem; --ax-space-2: .5rem; --ax-space-3: .75rem;
+  --ax-space-4: 1rem; --ax-space-6: 1.5rem; --ax-space-8: 2rem;
+  --ax-radius-control: .5rem; --ax-radius-panel: .75rem;
+  --ax-motion-fast: 120ms; --ax-motion-standard: 180ms;
+}
+html.dark {
+  --ax-color-surface: #0f172a; --ax-color-canvas: #020617;
+  --ax-color-text: #f1f5f9; --ax-color-muted: #cbd5e1; --ax-color-border: #475569;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --ax-motion-fast: 0ms; --ax-motion-standard: 0ms; }
+}

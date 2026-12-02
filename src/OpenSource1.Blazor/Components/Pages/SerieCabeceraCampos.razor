@@ -1,0 +1,76 @@
+@*
+Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
+
+All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
+*@
+@using OpenSource1.Core.Enums
+@* Campos de la cabecera de una serie de numeración, compartidos por el alta (/series/nueva) y la ficha (/series/{id}).
+   Van DENTRO del EditForm de la página; los nombres llevan el prefijo del modelo (Input / UpdateInput). *@
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-4" data-testid="serie-cabecera">
+    <div>
+        <label class="block text-sm font-medium text-slate-700 mb-1" for="@($"{Prefix}_Codigo")">Código <span class="text-red-500">*</span></label>
+        <input id="@($"{Prefix}_Codigo")" name="@($"{Prefix}.Codigo")" value="@Model.Codigo" maxlength="20" class="@VentasCss.Input" />
+        <ValidationMessage For="() => Model.Codigo" />
+    </div>
+    <div>
+        <label class="block text-sm font-medium text-slate-700 mb-1" for="@($"{Prefix}_TipoDocumento")">Tipo de documento <span class="text-red-500">*</span></label>
+        <select id="@($"{Prefix}_TipoDocumento")" name="@($"{Prefix}.TipoDocumento")" class="@VentasCss.Input" disabled="@TipoBloqueado">
+            @foreach (var t in TipoDocumentoSerieNombres.Todos)
+            {
+                <option value="@((short)t)" selected="@(Model.TipoDocumento == (short)t)">@TipoDocumentoSerieNombres.Nombre(t)</option>
+            }
+        </select>
+        @if (TipoBloqueado)
+        {
+            @* Un <select disabled> no se envía: el tipo vigente viaja oculto. *@
+            <input type="hidden" name="@($"{Prefix}.TipoDocumento")" value="@Model.TipoDocumento" />
+            <p class="mt-1 text-xs text-slate-400" data-testid="motivo-tipo">@(MotivoTipoBloqueado ?? "La serie ya emitió números, está asignada o la usan plantillas o lotes de diario: su tipo no cambia.")</p>
+        }
+    </div>
+    <div class="sm:col-span-2">
+        <label class="block text-sm font-medium text-slate-700 mb-1" for="@($"{Prefix}_Descripcion")">Descripción <span class="text-red-500">*</span></label>
+        <input id="@($"{Prefix}_Descripcion")" name="@($"{Prefix}.Descripcion")" value="@Model.Descripcion" maxlength="200" class="@VentasCss.Input" />
+        <ValidationMessage For="() => Model.Descripcion" />
+    </div>
+    <label class="flex items-center gap-2 text-sm text-slate-700">
+        <input type="checkbox" name="@($"{Prefix}.PermiteHuecos")" value="true" checked="@Model.PermiteHuecos" /> Permite huecos (documental)
+    </label>
+    <div>
+        <label class="flex items-center gap-2 text-sm text-slate-700">
+            @if (ActivaBloqueada)
+            {
+                @* NS5: la serie predeterminada de su tipo no se desactiva. Un checkbox deshabilitado no se envía: Activa viaja oculta con
+                   su valor real (una serie asignada e inactiva por datos heredados no se reactiva al guardar). *@
+                <input type="checkbox" id="@($"{Prefix}_Activa")" checked="@Model.Activa" disabled /> <span>Activa</span>
+            }
+            else
+            {
+                <input type="checkbox" id="@($"{Prefix}_Activa")" name="@($"{Prefix}.Activa")" value="true" checked="@Model.Activa" /> <span>Activa</span>
+            }
+        </label>
+        @if (ActivaBloqueada)
+        {
+            <input type="hidden" name="@($"{Prefix}.Activa")" value="@(Model.Activa ? "true" : "false")" />
+            <p class="mt-1 text-xs text-slate-400" data-testid="motivo-activa">@(Model.Activa ? MotivoActivaBloqueada : MotivoActivaBloqueadaInactiva)</p>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public SerieForm Model { get; set; } = default!;
+    /// <summary>Prefijo de los nombres del formulario (<c>Input</c> en el alta, <c>UpdateInput</c> en la ficha).</summary>
+    [Parameter, EditorRequired] public string Prefix { get; set; } = default!;
+    /// <summary>Serie usada, asignada o referenciada por plantillas/lotes de diario (NS6): el tipo se muestra pero no se puede cambiar.</summary>
+    [Parameter] public bool TipoBloqueado { get; set; }
+    /// <summary>Motivo concreto del bloqueo del tipo (null = texto genérico).</summary>
+    [Parameter] public string? MotivoTipoBloqueado { get; set; }
+    /// <summary>Serie asignada en la configuración (NS5): "Activa" se muestra marcada y no se puede desmarcar.</summary>
+    [Parameter] public bool ActivaBloqueada { get; set; }
+
+    public const string MotivoActivaBloqueada =
+        "La serie es la predeterminada de su tipo: asigne otra en la configuración de numeración antes de desactivarla.";
+
+    /// <summary>Serie asignada que ya está inactiva (datos heredados): "Activa" no se cambia desde aquí.</summary>
+    public const string MotivoActivaBloqueadaInactiva =
+        "La serie es la predeterminada de su tipo y está inactiva: asigne otra serie activa en la configuración de numeración.";
+}

@@ -1,0 +1,803 @@
+@*
+Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
+
+All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
+*@
+@page "/facturas-venta"
+@page "/facturas-venta/{Numero}"
+@attribute [Authorize(Policy = ApplicationPolicies.CanConsult)]
+@using System.ComponentModel.DataAnnotations
+@using System.Globalization
+@using Microsoft.AspNetCore.Authorization
+@using OpenSource1.Application.Features.FacturasVenta.Calculo
+@using OpenSource1.Application.Features.FacturasVenta.Copia
+@using OpenSource1.Application.Features.FacturasVenta.Posteadas
+@using OpenSource1.Application.Features.FacturasVenta.Posteadas.Dtos
+@using OpenSource1.Application.Features.NotasCreditoVenta.Borradores.Dtos
+@using OpenSource1.Application.Features.NotasCreditoVenta.Posteadas
+@using OpenSource1.Application.Features.NotasCreditoVenta.Posteadas.Dtos
+@using OpenSource1.Application.Features.Series.Dtos
+@using OpenSource1.Application.Features.SociosNegocio.Dtos
+@using OpenSource1.Application.Security
+@using OpenSource1.Blazor.Services
+@using OpenSource1.Core.Common
+@using OpenSource1.Core.Enums
+@inject IFacturaVentaApiClient FacturaApiClient
+@inject INotaCreditoVentaApiClient NotaApiClient
+@inject ISocioNegocioApiClient SocioApiClient
+@inject ISerieApiClient SerieApiClient
+@inject IAuthorizationService AuthorizationService
+@inject ILogger<FacturasVenta> Logger
+@inject NavigationManager Nav
+
+<PageTitle>@(Numero is null ? "Facturas de venta" : $"Factura {Numero}") – AxionERP</PageTitle>
+
+@if (Numero is null)
+{
+    <PageToolbar Titulo="Facturas" Subtitulo="Facturas de venta posteadas (documento legal, sin modificación)."
+                 Migas="@MigasListado" Permisos="@permisos"
+                 NuevoHref="@RetornoLocal.ConRetorno("/facturas-venta/nueva", UrlActual)" NuevoTexto="Nueva factura"
+                 NuevoPermiso="@ApplicationPolicies.CanCapturarFactura"
+                 SeleccionId="@FacturaSeleccionada?.Numero"
+                 Crear="@CrearFactura" Ver="@VerFactura" RetornoUrl="@UrlActual">
+        <a href="/facturas-venta/borradores" class="btn-press rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">Borradores</a>
+    </PageToolbar>
+}
+else
+{
+    <PageToolbar Titulo="@($"Factura {Numero}")" Subtitulo="Documento legal posteado: cabecera, líneas y líneas de IVA."
+                 Migas="@MigasDetalle" Permisos="@permisos"
+                 SeleccionId="@detalle?.Cabecera.Numero"
+                 Crear="@CrearDetalle" Ver="@VerDetalle" RetornoUrl="@UrlFactura">
+        <a href="/facturas-venta" class="btn-press rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">Volver al listado</a>
+        <a href="/facturas-venta/borradores" class="btn-press rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">Borradores</a>
+    </PageToolbar>
+}
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <div class="mb-6">
+        @if (messageType == "success")
+        {
+            <ActionFeedback Type="success" Title="Factura posteada" Message="@message" />
+        }
+        else
+        {
+            <MessageBox Type="@messageType" Message="@message" Errors="@errores" />
+        }
+    </div>
+}
+
+@if (detalle is not null && Ok == "posteada" && CalculoNumeroSerie.EsTextoAviso(AvisoNumeracion))
+{
+    <div class="mb-6" data-testid="aviso-numeracion"><MessageBox Type="warning" Message="@AvisoNumeracion" /></div>
+}
+
+@if (copia is not null)
+{
+    <div class="mb-6">
+        <MessageBox Type="warning" Message="@($"Se creó el borrador {copia.Numero}, pero algunas líneas no se copiaron:")" Errors="@copia.Avisos" />
+        <a data-testid="borrador-copiado" href="@($"/facturas-venta/borradores/{copia.BorradorId}")" class="mt-2 inline-block text-sm font-semibold text-brand-600 hover:underline">Abrir el borrador @copia.Numero</a>
+    </div>
+}
+
+@if (Numero is null)
+{
+    <!-- ── Filtros ── -->
+    <div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden mb-6">
+        <form method="get" action="/facturas-venta" data-enhance class="p-4 sm:p-6">
+            @if (SocioId is not null)
+            {
+                <input type="hidden" name="socioId" value="@SocioId" />
+            }
+            <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+                <div class="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-4 max-w-5xl">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1" for="filtroNumero">Número</label>
+                        <input id="filtroNumero" type="text" name="numero" value="@SearchNumero" placeholder="ej. 00000001" class="@FiltroCss" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1" for="filtroNombre">Nombre de facturación</label>
+                        <input id="filtroNombre" type="text" name="nombre" value="@SearchNombre" class="@FiltroCss" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1" for="filtroDesde">Desde (fecha registro)</label>
+                        <input id="filtroDesde" type="date" name="desde" value="@SearchDesde" class="@FiltroCss" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1" for="filtroHasta">Hasta</label>
+                        <input id="filtroHasta" type="date" name="hasta" value="@SearchHasta" class="@FiltroCss" />
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="submit" class="btn-press rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-700">Consultar</button>
+                    <a href="@(SocioId is null ? "/facturas-venta" : $"/facturas-venta?socioId={SocioId}")" title="Limpiar campos" class="btn-press rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-sm hover:bg-slate-50">Limpiar campos</a>
+                </div>
+            </div>
+            @if (SocioId is not null)
+            {
+                <p class="mt-4 inline-flex flex-wrap items-center gap-2 rounded-full border border-brand-200 bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700" data-testid="filtro-cliente">
+                    Cliente: @(socioFiltro is null ? SocioId.ToString() : $"{socioFiltro.Codigo} — {socioFiltro.NombreComercial}")
+                    <a href="@BuildListUrl(1, conSocio: false, conSel: false)" class="underline hover:text-brand-900">Quitar</a>
+                </p>
+            }
+        </form>
+    </div>
+
+    <div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden mb-8">
+        <div class="px-6 py-4 border-b border-slate-100">
+            <h2 class="text-sm font-semibold text-slate-700">Facturas posteadas</h2>
+            <p class="mt-1 text-xs text-slate-500">@total resultado(s) · página @Pagina de @Math.Max(totalPaginas, 1).</p>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-100 text-sm" data-testid="tabla-facturas">
+                <thead class="bg-slate-50">
+                    <tr>
+                        <th scope="col" class="px-4 py-3"><span class="sr-only">Seleccionar</span></th>
+                        <th scope="col" class="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Número</th>
+                        <th scope="col" class="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Facturar a</th>
+                        <th scope="col" class="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Fecha reg.</th>
+                        <th scope="col" class="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Vence</th>
+                        <th scope="col" class="px-4 py-3 text-right text-xs font-semibold text-slate-500 uppercase">Sin IVA</th>
+                        <th scope="col" class="px-4 py-3 text-right text-xs font-semibold text-slate-500 uppercase">IVA</th>
+                        <th scope="col" class="px-4 py-3 text-right text-xs font-semibold text-slate-500 uppercase">Total</th>
+                        <th scope="col" class="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Asiento</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-50 bg-white">
+                    @if (facturas.Count == 0)
+                    {
+                        <tr><td colspan="9" class="px-4 py-8 text-center text-slate-400 text-sm">No hay facturas con esos criterios.</td></tr>
+                    }
+                    @foreach (var f in facturas)
+                    {
+                        var marcada = f.Numero == FacturaSeleccionada?.Numero;
+                        <tr @key="f.Numero" class="@SeleccionFila.ClaseFila @(marcada ? SeleccionFila.ClaseFilaSeleccionada : null)">
+                            <td class="px-4 py-3"><SeleccionFila Href="@BuildListUrl(Pagina, sel: f.Numero)" Seleccionada="@marcada" Etiqueta="@f.Numero" /></td>
+                            <td class="px-4 py-3"><a href="@($"/facturas-venta/{Uri.EscapeDataString(f.Numero)}")" class="font-mono text-xs font-semibold text-brand-700 hover:underline">@f.Numero</a></td>
+                            <td class="px-4 py-3 text-slate-700">@f.SocioNegocioFacturarACodigo <span class="text-xs text-slate-400">@f.NombreFacturacion</span></td>
+                            <td class="px-4 py-3 text-xs text-slate-500">@EntradaFecha.Formatear(f.FechaRegistro)</td>
+                            <td class="px-4 py-3 text-xs text-slate-500">@EntradaFecha.Formatear(f.FechaVencimiento)</td>
+                            <td class="px-4 py-3 text-right text-slate-700">@VentasOpciones.Importe(f.ImporteSinIva)</td>
+                            <td class="px-4 py-3 text-right text-slate-700">@VentasOpciones.Importe(f.ImporteIva)</td>
+                            <td class="px-4 py-3 text-right font-semibold text-slate-900">@VentasOpciones.Importe(f.ImporteTotal)</td>
+                            <td class="px-4 py-3 font-mono text-xs text-slate-500">@(f.NumeroRegistroContable ?? "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (totalPaginas > 1)
+        {
+            <div class="flex items-center justify-between gap-3 border-t border-slate-100 px-6 py-4">
+                <p class="text-xs text-slate-500">Página @Pagina de @totalPaginas</p>
+                <div class="flex items-center gap-2">
+                    @if (Pagina > 1)
+                    {
+                        <a href="@BuildListUrl(Pagina - 1)" class="btn-press rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">« Anterior</a>
+                    }
+                    @if (Pagina < totalPaginas)
+                    {
+                        <a href="@BuildListUrl(Pagina + 1)" class="btn-press rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">Siguiente »</a>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+}
+else if (detalle is null)
+{
+    @if (!detalleCargaFallida)
+    {
+        <div class="rounded-2xl border border-slate-200 bg-white px-8 py-12 text-center text-slate-400 shadow-sm"><p class="font-semibold text-slate-500">No se encontró la factura @Numero.</p></div>
+    }
+}
+else
+{
+    var c = detalle.Cabecera;
+    @* NS20: diseño del documento en solo lectura; "cabecera-factura" y la etiqueta "Vender a" los usa el E2E 06. *@
+    <div data-testid="cabecera-factura">
+        <DocumentoCabecera Campos="@CamposFactura(c)" />
+    </div>
+
+    <DocumentoLineasLectura TLinea="LineaFacturaVentaResponse" Columnas="ColumnasFactura" Lineas="@detalle.Lineas.OrderBy(l => l.NumeroLinea).ToList()"
+                            TextoVacio="La factura no tiene líneas." />
+
+    <DocumentoTotales Totales="@TotalesDocumento.Desde(detalle)" MostrarCuenta="true" />
+    <p class="-mt-3 mb-8 text-xs"><a class="text-brand-700 underline" href="@($"/cobros?socioId={c.SocioNegocioFacturarAId}")">Movimientos y cobros del cliente</a></p>
+
+    <!-- ── Notas de crédito de la factura ── -->
+    <div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden mb-8" data-testid="notas-factura">
+        <div class="px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <h2 class="text-sm font-semibold text-slate-700">Notas de crédito</h2>
+                <p class="mt-1 text-xs text-slate-500">@(notasCargaFallida ? "No fue posible cargar las notas de crédito de la factura." : $"{notasFactura.Count} posteada(s) por {VentasOpciones.Importe(notasFactura.Sum(n => n.ImporteTotal))} · {borradoresNota.Count} borrador(es).")</p>
+            </div>
+            @* La nota se crea desde Crear ▾ de la barra (solo con importe pendiente); aquí solo se informa si ya no queda nada. *@
+            @if (!notasCargaFallida && !TienePendiente)
+            {
+                <span class="text-xs font-semibold text-slate-500">Factura acreditada por completo.</span>
+            }
+        </div>
+        @if (notasFactura.Count > 0 || borradoresNota.Count > 0)
+        {
+            <table class="min-w-full divide-y divide-slate-100 text-sm">
+                <thead class="bg-slate-50"><tr>
+                    <th scope="col" class="px-4 py-2 text-left text-xs font-semibold text-slate-500 uppercase">Número</th>
+                    <th scope="col" class="px-4 py-2 text-left text-xs font-semibold text-slate-500 uppercase">Estado</th>
+                    <th scope="col" class="px-4 py-2 text-left text-xs font-semibold text-slate-500 uppercase">Fecha reg.</th>
+                    <th scope="col" class="px-4 py-2 text-right text-xs font-semibold text-slate-500 uppercase">Total</th>
+                    <th scope="col" class="px-4 py-2 text-left text-xs font-semibold text-slate-500 uppercase">Asiento</th>
+                </tr></thead>
+                <tbody class="divide-y divide-slate-50">
+                    @foreach (var n in notasFactura)
+                    {
+                        <tr @key="n.Numero">
+                            <td class="px-4 py-2"><a class="font-mono text-xs font-semibold text-brand-700 underline" href="@($"/notas-credito-venta/{Uri.EscapeDataString(n.Numero)}")">@n.Numero</a></td>
+                            <td class="px-4 py-2 text-xs text-slate-700">Posteada</td>
+                            <td class="px-4 py-2 text-xs text-slate-500">@EntradaFecha.Formatear(n.FechaRegistro)</td>
+                            <td class="px-4 py-2 text-right font-semibold text-slate-800">@VentasOpciones.Importe(n.ImporteTotal)</td>
+                            <td class="px-4 py-2 font-mono text-xs text-slate-500">@(n.NumeroRegistroContable ?? "—")</td>
+                        </tr>
+                    }
+                    @foreach (var b in borradoresNota)
+                    {
+                        <tr @key="b.Id">
+                            <td class="px-4 py-2"><a class="font-mono text-xs font-semibold text-brand-700 underline" href="@($"/notas-credito-venta/borradores/{b.Id}")">@b.Numero</a></td>
+                            <td class="px-4 py-2 text-xs text-amber-700">Borrador (@b.NumeroLineas línea(s))</td>
+                            <td class="px-4 py-2 text-xs text-slate-500">@EntradaFecha.Formatear(b.FechaRegistro)</td>
+                            <td class="px-4 py-2 text-right text-slate-400">—</td>
+                            <td class="px-4 py-2 text-xs text-slate-400">—</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+
+    @if (MuestraFormCrearNota)
+    {
+        <ConfirmDialog Title="Crear nota de crédito" Message="@($"Se creará un borrador de nota de crédito de la factura {c.Numero}. Después podrá elegir las líneas y cantidades a acreditar.")" Variant="warning" CancelHref="@VolverNota">
+            @if (crearNotaError is not null)
+            {
+                <div class="mb-4" data-testid="errores-crear-nota"><MessageBox Type="warning" Message="@crearNotaError" Errors="@crearNotaErrores" /></div>
+            }
+            <EditForm Model="CrearNotaInput" FormName="crear-nota" OnValidSubmit="CrearNotaAsync" Enhance="true">
+                <DataAnnotationsValidator />
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1" for="CrearNotaInput_FechaRegistroTexto">Fecha de registro</label>
+                        <input id="CrearNotaInput_FechaRegistroTexto" type="date" name="CrearNotaInput.FechaRegistroTexto" value="@CrearNotaInput!.FechaRegistroTexto" class="@InputCss" />
+                        <ValidationMessage For="() => CrearNotaInput.FechaRegistroTexto" />
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1" for="CrearNotaInput_FechaDocumentoTexto">Fecha de documento</label>
+                        <input id="CrearNotaInput_FechaDocumentoTexto" type="date" name="CrearNotaInput.FechaDocumentoTexto" value="@CrearNotaInput.FechaDocumentoTexto" class="@InputCss" />
+                        <ValidationMessage For="() => CrearNotaInput.FechaDocumentoTexto" />
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block text-sm font-medium text-slate-700 mb-1" for="CrearNotaInput_Descripcion">Descripción</label>
+                        <input id="CrearNotaInput_Descripcion" type="text" name="CrearNotaInput.Descripcion" value="@CrearNotaInput.Descripcion" maxlength="200" class="@InputCss" />
+                        <ValidationMessage For="() => CrearNotaInput.Descripcion" />
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1" for="CrearNotaInput_SerieBorradorId">Serie del borrador</label>
+                        <SelectorSerie Id="CrearNotaInput_SerieBorradorId" Name="CrearNotaInput.SerieBorradorId" Series="seriesBorradorNota.Items"
+                                       Seleccion="CrearNotaInput.SerieBorradorId" OpcionConfigurada="true" />
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1" for="CrearNotaInput_SerieRegistroId">Serie de registro</label>
+                        <SelectorSerie Id="CrearNotaInput_SerieRegistroId" Name="CrearNotaInput.SerieRegistroId" Series="seriesRegistroNota.Items"
+                                       Seleccion="CrearNotaInput.SerieRegistroId" OpcionConfigurada="true" />
+                    </div>
+                    <label class="inline-flex items-center gap-2 text-sm text-slate-700" for="CrearNotaInput_CopiarLineas">
+                        <input id="CrearNotaInput_CopiarLineas" type="checkbox" name="CrearNotaInput.CopiarLineas" value="true" checked="@CrearNotaInput.CopiarLineas" class="rounded border-slate-300" />
+                        Copiar todo lo pendiente (nota total)
+                    </label>
+                    <label class="inline-flex items-center gap-2 text-sm text-slate-700" for="CrearNotaInput_DevolverInventario">
+                        <input id="CrearNotaInput_DevolverInventario" type="checkbox" name="CrearNotaInput.DevolverInventario" value="true" checked="@CrearNotaInput.DevolverInventario" class="rounded border-slate-300" />
+                        Devolver al inventario las líneas de producto copiadas
+                    </label>
+                </div>
+                <p class="mt-2 text-xs text-slate-400">Fechas vacías: registro = hoy, documento = registro. La fecha de registro no puede ser anterior a la de la factura (@EntradaFecha.Formatear(c.FechaRegistro)).</p>
+                <div class="mt-5 flex items-center gap-3">
+                    <button type="submit" class="btn-press rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-700">Crear borrador</button>
+                    <a href="@LimpiarNotaHref" class="btn-press rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-sm hover:bg-slate-50">Limpiar campos</a>
+                    <a href="@VolverNota" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">Cancelar</a>
+                </div>
+            </EditForm>
+        </ConfirmDialog>
+    }
+
+    @if (MuestraDialogoCopiar)
+    {
+        <ConfirmDialog Title="Copiar a borrador" Message="@($"Se creará un borrador nuevo con la cabecera y las líneas de la factura {c.Numero}, la fecha de hoy y los datos actuales del cliente.")" Variant="success" CancelHref="@UrlFactura">
+            <EditForm Model="CopiarInput" FormName="copiar-borrador" OnValidSubmit="CopiarAsync" class="mt-4">
+                <button type="submit" class="btn-press rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-700">Sí, copiar</button>
+                <a href="@UrlFactura" class="btn-press ml-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-sm hover:bg-slate-50">Cancelar</a>
+            </EditForm>
+        </ConfirmDialog>
+    }
+}
+
+@* Copiar a borrador: el formulario queda en el árbol aunque el diálogo no se muestre (sin CanAdd, sin ?copiar=true o copia ya
+   hecha): un POST forzado u obsoleto llega al handler y recibe el mensaje real de la API. *@
+@if (!MuestraDialogoCopiar)
+{
+    <EditForm Model="CopiarInput" FormName="copiar-borrador" OnValidSubmit="CopiarAsync"></EditForm>
+}
+
+@* El formulario de alta de la nota se mantiene en el árbol aunque el permiso o el estado (factura acreditada del todo, diálogo
+   cerrado) no lo muestren: un POST obsoleto o forzado llega al handler y recibe el mensaje real de la API (403/400). *@
+@if (!MuestraFormCrearNota)
+{
+    <EditForm Model="CrearNotaInput" FormName="crear-nota" OnValidSubmit="CrearNotaAsync"></EditForm>
+}
+
+@code {
+    private const string InputCss = "block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20";
+    private const string FiltroCss = "block w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-600/20";
+
+    [Parameter] public string? Numero { get; set; }
+
+    [SupplyParameterFromQuery(Name = "numero")] private string? SearchNumero { get; set; }
+    [SupplyParameterFromQuery(Name = "nombre")] private string? SearchNombre { get; set; }
+    [SupplyParameterFromQuery(Name = "desde")] private string? SearchDesde { get; set; }
+    [SupplyParameterFromQuery(Name = "hasta")] private string? SearchHasta { get; set; }
+    [SupplyParameterFromQuery(Name = "pagina")] private int Pagina { get; set; } = 1;
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "crearNota")] private bool CrearNota { get; set; }
+    [SupplyParameterFromQuery(Name = "copiar")] private bool CopiarConfirm { get; set; }
+    // Aviso de numeración del posteo (NS4): lo añade el borrador al redirigir aquí tras postear.
+    [SupplyParameterFromQuery(Name = "aviso")] private string? AvisoNumeracion { get; set; }
+    [SupplyParameterFromQuery(Name = "returnUrl")] private string? ReturnUrl { get; set; }
+    // Tolerante (ola final Fix-Features): un ?socioId= ilegible se ignora; con Guid? el binder lanzaría (página de error).
+    [SupplyParameterFromQuery(Name = "socioId")] private string? SocioIdTexto { get; set; }
+    private Guid? SocioId => InventarioVistasOpciones.ParseGuid(SocioIdTexto);
+    [SupplyParameterFromQuery(Name = "sel")] private string? Sel { get; set; }
+
+    [SupplyParameterFromForm(FormName = "crear-nota")] private CrearNotaForm? CrearNotaInput { get; set; }
+    [SupplyParameterFromForm(FormName = "copiar-borrador")] private AccionCopiarForm? CopiarInput { get; set; }
+
+    [CascadingParameter] private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
+
+    private IReadOnlyList<FacturaVentaResponse> facturas = [];
+    private long total;
+    private int totalPaginas;
+    private FacturaVentaDetalleResponse? detalle;
+    private bool detalleCargaFallida;
+    private string? message;
+    private string messageType = "info";
+    private IReadOnlyList<string> errores = [];
+    private bool canAdd;
+    private bool canCaptureInvoice;
+    private PermisosPagina? permisos;
+    private SocioNegocioResponse? socioFiltro;
+    private IReadOnlyList<NotaCreditoVentaResponse> notasFactura = [];
+    private IReadOnlyList<NotaCreditoVentaBorradorResponse> borradoresNota = [];
+    private Dictionary<long, (decimal Cantidad, decimal Importe, decimal Devuelto)> acreditadoPorLinea = [];
+    private bool notasCargaFallida;
+    private string? crearNotaError;
+    private IReadOnlyList<string> crearNotaErrores = [];
+    private OpcionesCargadas<SerieResponse> seriesBorradorNota = OpcionesCargadas<SerieResponse>.SinCargar;
+    private OpcionesCargadas<SerieResponse> seriesRegistroNota = OpcionesCargadas<SerieResponse>.SinCargar;
+    private CopiaFacturaResponse? copia;
+
+    private static readonly IReadOnlyList<Miga> MigasListado = [new("Facturación", "/modulos/facturacion"), new("Facturas")];
+
+    private IReadOnlyList<Miga> MigasDetalle => [new("Facturación", "/modulos/facturacion"), new("Facturas", "/facturas-venta"), new(Numero!)];
+
+    /// <summary>Selección válida: solo una factura de la página cargada (una selección obsoleta deja las acciones deshabilitadas).</summary>
+    private FacturaVentaResponse? FacturaSeleccionada => Sel is null ? null : facturas.FirstOrDefault(f => f.Numero == Sel);
+
+    /// <summary>URL de vuelta del listado (filtros, cliente, página y selección).</summary>
+    private string UrlActual => RetornoLocal.SinTransitorios(BuildListUrl(Pagina));
+
+    private static readonly IReadOnlyList<AccionPagina> CrearFactura =
+    [
+        new("Nota de crédito de la factura", IconosModulo.Documento, id => $"/facturas-venta/{Uri.EscapeDataString(id!)}?crearNota=true", ApplicationPolicies.CanAdd, RequiereSeleccion: true, LlevaRetorno: true),
+    ];
+
+    /// <summary>
+    /// En el detalle: Copiar a borrador (siempre, CanAdd) y la nota de crédito solo si queda importe por acreditar (una sola entrada
+    /// para la nota: la de la barra).
+    /// </summary>
+    private IReadOnlyList<AccionPagina> CrearDetalle =>
+    [
+        // Legacy: new("Copiar a borrador", IconosModulo.Documento, id => $"/facturas-venta/{Uri.EscapeDataString(id!)}?copiar=true", ApplicationPolicies.CanAdd, RequiereSeleccion: true),
+        new("Copiar a borrador", IconosModulo.Documento, id => $"/facturas-venta/{Uri.EscapeDataString(id!)}?copiar=true", ApplicationPolicies.CanCapturarFactura, RequiereSeleccion: true),
+        .. TienePendiente ? CrearFactura : [],
+    ];
+
+    /// <summary>Cabecera en solo lectura (NS20); "Borrador de origen" enlaza al borrador Posteada si la factura lo conserva.</summary>
+    private static IReadOnlyList<CampoDocumento> CamposFactura(FacturaVentaResponse c) =>
+    [
+        new("Vender a", $"{c.SocioNegocioCodigo} — {c.SocioNegocioNombre}", $"/clientes/{c.SocioNegocioId}"),
+        new("Facturar a", $"{c.SocioNegocioFacturarACodigo} — {c.NombreFacturacion}", $"/clientes/{c.SocioNegocioFacturarAId}",
+            DetalleFacturarA(c)),
+        new("Fechas", $"Reg. {EntradaFecha.Formatear(c.FechaRegistro)} · Doc. {EntradaFecha.Formatear(c.FechaDocumento)}", null,
+            $"Vence {EntradaFecha.Formatear(c.FechaVencimiento)}{(c.TerminoPagoCodigo is null ? "" : $" ({c.TerminoPagoCodigo})")}"),
+        new("Almacén / Moneda", $"{c.AlmacenCodigo} · {c.Moneda}", null,
+            c.NumeroRegistroContable is null ? "Sin asiento (total 0)" : $"Asiento {c.NumeroRegistroContable}"),
+        new("Borrador de origen", c.NumeroBorrador, c.FacturaVentaBorradorId is { } b ? $"/facturas-venta/borradores/{b}" : null),
+        new("Descripción", string.IsNullOrWhiteSpace(c.Descripcion) ? "—" : c.Descripcion, Ancho: true),
+    ];
+
+    /// <summary>Razón social y RNC de facturación y, debajo en la misma línea, la dirección (línea 1, ciudad y país) guardada en la factura.</summary>
+    private static string DetalleFacturarA(FacturaVentaResponse c)
+    {
+        var fiscal = $"{c.RazonSocialFacturacion} {c.NumeroDocumentoFiscal}".Trim();
+        var direccion = string.Join(", ", new[] { c.DireccionFacturacionLinea1, c.CiudadFacturacion, c.PaisCodigoFacturacion }
+            .Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p!.Trim()));
+        return string.Join(" · ", new[] { fiscal, direccion }.Where(p => p.Length > 0));
+    }
+
+    /// <summary>
+    /// Columnas fijas de la factura (<see cref="ColumnasDocumento.Factura"/>) más lo acreditado por notas posteadas en cada línea
+    /// (cantidad · importe y, si hubo devolución, lo devuelto), que la factura posteada ya mostraba.
+    /// </summary>
+    private IReadOnlyList<ColumnaDocumento<LineaFacturaVentaResponse>> ColumnasFactura =>
+    [
+        .. ColumnasDocumento.Factura.Select(col => new ColumnaDocumento<LineaFacturaVentaResponse>(
+            col.Titulo, l => col.Valor(LineaDocumento.Desde(l)), col.Derecha, col.Clase,
+            col.Detalle is { } detalleCol ? l => detalleCol(LineaDocumento.Desde(l)) : null)),
+        new("Acreditado", l => l.Tipo == TipoLineaFactura.Comentario ? null : TextoAcreditado(l.Id), Derecha: true, Clase: "text-xs text-slate-500",
+            Detalle: l => !notasCargaFallida && Acreditado(l.Id).Devuelto > 0
+                ? $"devuelto {Acreditado(l.Id).Devuelto.ToString("0.######", CultureInfo.InvariantCulture)}"
+                : null),
+    ];
+
+    private string TextoAcreditado(long lineaId) => notasCargaFallida
+        ? "?"
+        : Acreditado(lineaId) is { Cantidad: > 0 } a
+            ? $"{a.Cantidad.ToString("0.######", CultureInfo.InvariantCulture)} · {VentasOpciones.Importe(a.Importe)}"
+            : "—";
+
+    private string UrlFactura => $"/facturas-venta/{Uri.EscapeDataString(Numero ?? string.Empty)}";
+
+    /// <summary>Cancelar del diálogo de la nota: vuelve al origen (lista con filtros y selección, o la factura).</summary>
+    private string VolverNota => RetornoLocal.Volver(ReturnUrl, UrlFactura);
+
+    private string LimpiarNotaHref => string.IsNullOrWhiteSpace(ReturnUrl)
+        ? $"{UrlFactura}?crearNota=true"
+        : RetornoLocal.ConRetorno($"{UrlFactura}?crearNota=true", VolverNota);
+
+    private IReadOnlyList<AccionPagina> VerFactura =>
+    [
+        new("Detalle", IconosModulo.Documento, id => $"/facturas-venta/{Uri.EscapeDataString(id!)}", null, RequiereSeleccion: true),
+        new("Movimientos del cliente", IconosModulo.Lista, _ => $"/ventas/movimientos-cliente?socioId={FacturaSeleccionada?.SocioNegocioId}", ApplicationPolicies.CanConsult, RequiereSeleccion: true),
+    ];
+
+    private IReadOnlyList<AccionPagina> VerDetalle =>
+    [
+        new("Movimientos del cliente", IconosModulo.Lista, _ => $"/ventas/movimientos-cliente?socioId={detalle?.Cabecera.SocioNegocioId}", ApplicationPolicies.CanConsult, RequiereSeleccion: true),
+    ];
+
+    private bool MuestraFormCrearNota => detalle is not null && canAdd && CrearNota;
+
+    /// <summary>Diálogo de Copiar a borrador: con ?copiar=true y CanAdd, mientras no se haya hecho ya la copia (con avisos).</summary>
+    // Legacy: private bool MuestraDialogoCopiar => detalle is not null && canAdd && CopiarConfirm && copia is null;
+    private bool MuestraDialogoCopiar => detalle is not null && canCaptureInvoice && CopiarConfirm && copia is null;
+
+    /// <summary>Queda algo por acreditar en alguna línea (si las notas no cargaron, se asume que sí: la API valida).</summary>
+    private bool TienePendiente => detalle is not null && (notasCargaFallida || detalle.Lineas
+        .Where(l => l.Tipo != TipoLineaFactura.Comentario)
+        .Any(l => l.Cantidad > Acreditado(l.Id).Cantidad));
+
+    private (decimal Cantidad, decimal Importe, decimal Devuelto) Acreditado(long lineaId) =>
+        acreditadoPorLinea.TryGetValue(lineaId, out var a) ? a : (0m, 0m, 0m);
+
+    protected override async Task OnInitializedAsync()
+    {
+        CrearNotaInput ??= new();
+        CopiarInput ??= new();
+        permisos = await PermisosPagina.CargarAsync(AuthorizationService, AuthenticationStateTask);
+        canAdd = permisos.CanAdd;
+        canCaptureInvoice = await permisos.PuedeAsync(ApplicationPolicies.CanCapturarFactura);
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        message = null;
+        if (Numero is null)
+        {
+            await CargarListadoAsync();
+            return;
+        }
+
+        try
+        {
+            detalle = await FacturaApiClient.GetFacturaAsync(Numero);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not load factura {Numero}.", Numero);
+            detalleCargaFallida = true;
+            Show("danger", "No fue posible cargar la factura.");
+            return;
+        }
+
+        if (detalle is not null)
+        {
+            await CargarNotasAsync(detalle.Cabecera.Numero);
+        }
+
+        // Series del diálogo "Crear nota de crédito" (vacío = la configurada): solo cuando el diálogo se muestra.
+        if (MuestraFormCrearNota)
+        {
+            seriesBorradorNota = await SeriesOpciones.ActivasAsync(SerieApiClient, TipoDocumentoSerie.BorradorNotaCreditoVenta, Logger);
+            seriesRegistroNota = await SeriesOpciones.ActivasAsync(SerieApiClient, TipoDocumentoSerie.NotaCreditoVenta, Logger);
+        }
+
+        if (Ok == "posteada" && detalle is not null)
+        {
+            var registro = detalle.Cabecera.NumeroRegistroContable;
+            Show("success", $"Factura {detalle.Cabecera.Numero} posteada por {VentasOpciones.Importe(detalle.Cabecera.ImporteTotal)}. " +
+                (registro is null ? "Total 0 (100 % de descuento): sin movimiento de cliente ni registro contable." : $"Registro contable {registro}."));
+        }
+    }
+
+    /// <summary>
+    /// Notas posteadas de la factura (con lo acreditado y lo devuelto por línea, sumando las líneas de sus detalles: la API de notas
+    /// no expone un agregado por factura) y borradores de nota pendientes. El filtro de la API es "contiene": se queda solo lo exacto.
+    /// </summary>
+    private async Task CargarNotasAsync(string numeroFactura)
+    {
+        try
+        {
+            /* Legacy implementation retained: one page and one detail call per note.
+            var paginaNotas = await NotaApiClient.ListNotasAsync(
+                new NotaCreditoVentaSearchCriteria(FacturaVentaNumero: numeroFactura), new PageRequest(1, PageRequest.TamanoMaximo, "Numero", Descendente: false));
+            notasFactura = paginaNotas.Items.Where(n => n.FacturaVentaNumero == numeroFactura).ToList();
+            var acumulado = new Dictionary<long, (decimal Cantidad, decimal Importe, decimal Devuelto)>();
+            foreach (var nota in notasFactura)
+            {
+                var detalleNota = await NotaApiClient.GetNotaAsync(nota.Numero)
+                    ?? throw new InvalidOperationException($"La nota {nota.Numero} no se encontró al leer su detalle.");
+                foreach (var linea in detalleNota.Lineas)
+                {
+                    var previo = acumulado.GetValueOrDefault(linea.LineaFacturaVentaId);
+                    acumulado[linea.LineaFacturaVentaId] = (
+                        previo.Cantidad + linea.Cantidad, previo.Importe + linea.ImporteLinea, previo.Devuelto + (linea.DevolverInventario ? linea.Cantidad : 0m));
+                }
+            }
+
+            acreditadoPorLinea = acumulado;
+            var paginaBorradores = await NotaApiClient.ListBorradoresAsync(
+                new NotaCreditoVentaBorradorFiltro(null, numeroFactura, null, null), new PageRequest(1, PageRequest.TamanoMaximo, "CreatedAtUtc", Descendente: false));
+            borradoresNota = paginaBorradores.Items.Where(b => b.FacturaVentaNumero == numeroFactura).ToList();
+            */
+            var resumen = await FacturaApiClient.GetNotasFacturaAsync(numeroFactura)
+                ?? throw new InvalidOperationException("La factura ya no existe al leer sus notas de crédito.");
+            notasFactura = resumen.Notas;
+            borradoresNota = resumen.Borradores;
+            acreditadoPorLinea = resumen.Lineas.ToDictionary(
+                l => l.LineaFacturaVentaId, l => (l.Cantidad, l.Importe, l.Devuelto));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not load notas de crédito of factura {Numero}.", numeroFactura);
+            notasCargaFallida = true;
+        }
+    }
+
+    private async Task CrearNotaAsync()
+    {
+        if (detalle is null)
+        {
+            // Si la factura no cargó (API caída), se conserva el mensaje de carga.
+            if (!detalleCargaFallida)
+            {
+                Show("warning", "No se encontró la factura posteada.");
+            }
+
+            return;
+        }
+
+        var f = CrearNotaInput!;
+        string? destino = null;
+        try
+        {
+            var result = await NotaApiClient.CreateBorradorAsync(new NotaCreditoBorradorInput(
+                detalle.Cabecera.Numero, f.FechaRegistro, f.FechaDocumento, EmptyAsNull(f.Descripcion), f.CopiarLineas, f.DevolverInventario,
+                f.SerieBorradorId, f.SerieRegistroId));
+            if (result.Succeeded)
+            {
+                destino = $"/notas-credito-venta/borradores/{result.Valor!.Id}?ok=creado";
+            }
+            else
+            {
+                crearNotaErrores = result.Errors ?? [];
+                crearNotaError = result.Message;
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not create nota de crédito from factura {Numero}.", detalle.Cabecera.Numero);
+            crearNotaError = "No fue posible crear el borrador de nota de crédito.";
+        }
+
+        // R17: la navegación va fuera del try/catch (la NavigationException de SSR no debe tratarse como error).
+        if (destino is not null)
+        {
+            Nav.NavigateTo(destino);
+            return;
+        }
+
+        // Si el diálogo no está a la vista (POST obsoleto o sin permiso), el mensaje real se muestra arriba.
+        if (!MuestraFormCrearNota)
+        {
+            errores = crearNotaErrores;
+            Show("warning", crearNotaError!);
+        }
+    }
+
+    /// <summary>
+    /// Copiar a borrador: sin avisos abre el borrador nuevo; con avisos (líneas omitidas, almacén sustituido…) se queda aquí y los
+    /// muestra con el enlace al borrador; un error muestra el mensaje real de la API (también en un POST forzado sin CanAdd).
+    /// </summary>
+    private async Task CopiarAsync()
+    {
+        if (Numero is null)
+        {
+            return;
+        }
+
+        string? destino = null;
+        try
+        {
+            var result = await FacturaApiClient.CopiarABorradorAsync(Numero);
+            if (result is { Succeeded: true, Valor: { } valor })
+            {
+                if (valor.Avisos.Count == 0)
+                {
+                    destino = $"/facturas-venta/borradores/{valor.BorradorId}?ok=copiado";
+                }
+                else
+                {
+                    copia = valor;
+                }
+            }
+            else
+            {
+                errores = result.Errors ?? [];
+                Show("warning", result.Message);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not copy factura {Numero} to a borrador.", Numero);
+            Show("danger", "No fue posible copiar la factura a un borrador.");
+        }
+
+        // R17: la navegación va fuera del try/catch.
+        if (destino is not null)
+        {
+            Nav.NavigateTo(destino);
+        }
+    }
+
+    private async Task CargarListadoAsync()
+    {
+        await CargarSocioFiltroAsync();
+        DateOnly? desde = null, hasta = null;
+        if (!string.IsNullOrWhiteSpace(SearchDesde))
+        {
+            if (EntradaFecha.TryParse(SearchDesde, out var d, out _)) desde = d;
+            else { Show("warning", "La fecha «desde» no es válida."); return; }
+        }
+
+        if (!string.IsNullOrWhiteSpace(SearchHasta))
+        {
+            if (EntradaFecha.TryParse(SearchHasta, out var h, out _)) hasta = h;
+            else { Show("warning", "La fecha «hasta» no es válida."); return; }
+        }
+
+        try
+        {
+            // ?socioId= (desde la ficha del cliente) filtra por vender-a o facturar-a en la API.
+            var filtro = new FacturaVentaSearchCriteria(EmptyAsNull(SearchNumero), EmptyAsNull(SearchNombre), SocioId, desde, hasta);
+            if (Pagina < 1) Pagina = 1;
+            // Orden explícito: por número descendente (lo último posteado primero).
+            var pagina = await FacturaApiClient.ListFacturasAsync(filtro, new PageRequest(Pagina, PageRequest.TamanoPorDefecto, "Numero", Descendente: true));
+            if (pagina.TotalPaginas > 0 && Pagina > pagina.TotalPaginas)
+            {
+                Pagina = pagina.TotalPaginas;
+                pagina = await FacturaApiClient.ListFacturasAsync(filtro, new PageRequest(Pagina, PageRequest.TamanoPorDefecto, "Numero", Descendente: true));
+            }
+
+            facturas = pagina.Items;
+            total = pagina.Total;
+            totalPaginas = pagina.TotalPaginas;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not load facturas de venta.");
+            Show("danger", "No fue posible cargar las facturas de venta.");
+        }
+    }
+
+    /// <summary>Cliente del filtro ?socioId= para el chip (si no carga, el chip muestra el id; el filtro se aplica igual).</summary>
+    private async Task CargarSocioFiltroAsync()
+    {
+        if (SocioId is not { } socioId || socioFiltro?.Id == socioId)
+        {
+            return;
+        }
+
+        try
+        {
+            socioFiltro = await SocioApiClient.GetByIdAsync(socioId);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not load socio {Id} for the facturas filter.", socioId);
+        }
+    }
+
+    private string BuildListUrl(int pagina, bool conSocio = true, string? sel = null, bool conSel = true)
+    {
+        var parameters = new List<string>();
+        if (conSocio && SocioId is { } socioId) parameters.Add($"socioId={socioId}");
+        if (!string.IsNullOrWhiteSpace(SearchNumero)) parameters.Add($"numero={Uri.EscapeDataString(SearchNumero)}");
+        if (!string.IsNullOrWhiteSpace(SearchNombre)) parameters.Add($"nombre={Uri.EscapeDataString(SearchNombre)}");
+        if (!string.IsNullOrWhiteSpace(SearchDesde)) parameters.Add($"desde={Uri.EscapeDataString(SearchDesde)}");
+        if (!string.IsNullOrWhiteSpace(SearchHasta)) parameters.Add($"hasta={Uri.EscapeDataString(SearchHasta)}");
+        if (pagina > 1) parameters.Add($"pagina={pagina}");
+        var selEfectiva = sel ?? (conSel ? Sel : null);
+        if (!string.IsNullOrWhiteSpace(selEfectiva)) parameters.Add($"sel={Uri.EscapeDataString(selEfectiva)}");
+        return parameters.Count == 0 ? "/facturas-venta" : $"/facturas-venta?{string.Join("&", parameters)}";
+    }
+
+    private void Show(string type, string text) { messageType = type; message = text; }
+
+    private static string? EmptyAsNull(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    /// <summary>Formulario sin campos de Copiar a borrador (solo el POST con antiforgery).</summary>
+    public sealed class AccionCopiarForm
+    {
+    }
+
+    /// <summary>Alta de un borrador de nota desde la factura: fechas opcionales (vacías = valores por defecto de la API).</summary>
+    public sealed class CrearNotaForm : IValidatableObject
+    {
+        public string? FechaRegistroTexto { get; set; }
+
+        public string? FechaDocumentoTexto { get; set; }
+
+        [MaxLength(200, ErrorMessage = "La descripción admite como máximo 200 caracteres.")]
+        public string? Descripcion { get; set; }
+
+        public bool CopiarLineas { get; set; }
+
+        public bool DevolverInventario { get; set; }
+
+        /// <summary>Serie del borrador de nota (null = la configurada).</summary>
+        public Guid? SerieBorradorId { get; set; }
+
+        /// <summary>Serie de registro de la nota (null = la configurada).</summary>
+        public Guid? SerieRegistroId { get; set; }
+
+        public DateOnly? FechaRegistro => Fecha(FechaRegistroTexto);
+
+        public DateOnly? FechaDocumento => Fecha(FechaDocumentoTexto);
+
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+        {
+            foreach (var (texto, campo, etiqueta) in new[]
+                     {
+                         (FechaRegistroTexto, nameof(FechaRegistroTexto), "La fecha de registro"),
+                         (FechaDocumentoTexto, nameof(FechaDocumentoTexto), "La fecha de documento"),
+                     })
+            {
+                if (!string.IsNullOrWhiteSpace(texto) && !EntradaFecha.TryParse(texto, out _, out var error, etiqueta))
+                {
+                    yield return new ValidationResult(error ?? $"{etiqueta} no es válida.", [campo]);
+                }
+            }
+        }
+
+        private static DateOnly? Fecha(string? texto) =>
+            !string.IsNullOrWhiteSpace(texto) && EntradaFecha.TryParse(texto, out var valor, out _) ? valor : null;
+    }
+}

@@ -1,0 +1,42 @@
+﻿@*
+Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
+
+All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
+*@
+@inject IHttpContextAccessor HttpContextAccessor
+<!DOCTYPE html>
+<html lang="es" class="@(IsDarkMode ? "dark" : "")" data-ax-sidebar="@(IsSidebarCollapsed ? "collapsed" : "expanded")">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="/" />
+    <ResourcePreloader />
+    <link rel="stylesheet" href="@Assets["ui.css"]" />
+    <script src="@Assets["vendor/chart.umd.js"]"></script>
+    <link rel="stylesheet" href="@Assets["app.css"]" />
+    <ImportMap />
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <HeadOutlet />
+</head>
+
+<body class="bg-slate-50 font-sans text-slate-800 antialiased dark:bg-slate-900 dark:text-slate-100">
+    <div id="nav-progress-bar" class="blazor-loading-bar" style="width:0;opacity:0;" aria-hidden="true"></div>
+    <Routes />
+    <LoadingOverlay />
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
+    <script src="@Assets["app.interactions.js"]"></script>
+    <script src="@Assets["app.search.js"]"></script>
+    <script src="@Assets["app.menus.js"]"></script>
+    <script src="@Assets["app.shell.js"]"></script>
+    <script src="@Assets["app.forms.js"]"></script>
+    <script src="@Assets["app.charts.js"]"></script>
+    <script src="@Assets["app.notificaciones.js"]"></script>
+</body>
+
+</html>
+
+@code {
+    private bool IsSidebarCollapsed => HttpContextAccessor.HttpContext?.Request.Cookies["axionerp-sidebar"] == "collapsed";
+    private bool IsDarkMode => HttpContextAccessor.HttpContext?.Request.Cookies["axionerp-theme"] == "dark";
+}

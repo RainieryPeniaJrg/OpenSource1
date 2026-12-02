@@ -1,0 +1,1118 @@
+@*
+Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
+
+All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
+*@
+@page "/facturas-venta/borradores/{BorradorId:guid}"
+@attribute [Authorize(Policy = ApplicationPolicies.CanConsult)]
+@using System.Globalization
+@using Microsoft.AspNetCore.Authorization
+@using OpenSource1.Application.Features.Almacenes.Dtos
+@using OpenSource1.Application.Features.CuentasContables.Dtos
+@using OpenSource1.Application.Features.FacturasVenta.Borradores.Dtos
+@using OpenSource1.Application.Features.FacturasVenta.Calculo
+@using OpenSource1.Application.Features.Productos.Dtos
+@using OpenSource1.Application.Features.Series.Dtos
+@using OpenSource1.Application.Features.SociosNegocio.Dtos
+@using OpenSource1.Application.Security
+@using OpenSource1.Blazor.Services
+@using OpenSource1.Core.Common
+@using OpenSource1.Core.Enums
+@inject IFacturaVentaApiClient FacturaApiClient
+@inject IProductoApiClient ProductoApiClient
+@inject IAlmacenApiClient AlmacenApiClient
+@inject ICuentaContableApiClient CuentaApiClient
+@inject IGrupoContableApiClient GrupoApiClient
+@inject ISocioNegocioApiClient SocioApiClient
+@inject ISerieApiClient SerieApiClient
+@inject IAuthorizationService AuthorizationService
+@inject ILogger<FacturaVentaBorrador> Logger
+@inject NavigationManager Nav
+
+@* Borrador de factura en UNA sola página (spec no-series, Parte 4): barra del documento (Liberar/Reabrir, Postear, Eliminar),
+   cabecera editable en el sitio con la serie de registro y el próximo número, líneas con fila de alta y edición en la fila,
+   totales al pie. Liberada o sin permiso de modificar: cabecera en lectura. Posteada: todo en solo lectura con enlace a la
+   factura. Formularios siempre en el árbol: un POST obsoleto o forzado llega al handler y muestra el mensaje real de la API. *@
+
+<PageTitle>Borrador de factura – AxionERP</PageTitle>
+
+<PageToolbar Titulo="@(borrador is null ? "Borrador de factura" : $"Borrador {borrador.Numero}")"
+             Subtitulo="@(borrador is null ? null : $"{borrador.NombreFacturacion} · {VentasOpciones.Estado(borrador.Estado)}")"
+             Migas="@Migas" Permisos="@permisos" NuevoHref="@null" SeleccionId="@borrador?.Id.ToString()"
+             Ver="@VerDocumento" EliminarUrl="@(PuedeEliminar ? _ => BuildUrl(eliminar: true) : null)">
+    @if (borrador is not null && canModify && !EsPosteada)
+    {
+        @if (Abierta)
+        {
+            <EditForm Model="LiberarInput" FormName="liberar" OnValidSubmit="LiberarAsync">
+                <button type="submit" class="btn-press rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-100">Liberar</button>
+            </EditForm>
+        }
+        else
+        {
+            <EditForm Model="ReabrirInput" FormName="reabrir" OnValidSubmit="ReabrirAsync">
+                <button type="submit" class="btn-press rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Reabrir</button>
+            </EditForm>
+        }
+        <a href="@BuildUrl(postear: true)" class="btn-press rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-700">Postear</a>
+    }
+    @if (EsPosteada)
+    {
+        <a href="@FacturaHref" class="btn-press rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">Ver factura @borrador!.FacturaVentaNumero</a>
+    }
+    <a href="@Volver" class="btn-press rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">Volver</a>
+</PageToolbar>
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <div class="mb-6">
+        @if (messageType == "success")
+        {
+            <ActionFeedback Type="success" Message="@message" />
+        }
+        else
+        {
+            <MessageBox Type="@messageType" Message="@message" Errors="@errores" />
+        }
+    </div>
+}
+
+@if (posteoError is not null && !MuestraDialogoPosteo)
+{
+    <div class="mb-6" data-testid="errores-posteo"><MessageBox Type="warning" Message="@posteoError" Errors="@posteoErrores" /></div>
+}
+
+@if (loadError is not null)
+{
+    <MessageBox Type="danger" Message="@loadError" />
+}
+else if (borrador is null)
+{
+    <div class="rounded-2xl border border-slate-200 bg-white px-8 py-12 text-center text-slate-400 shadow-sm">
+        <p class="font-semibold text-slate-500">No se encontró el borrador de factura solicitado (puede haber sido eliminado).</p>
+        <p class="mt-2 text-sm"><a class="underline" href="/facturas-venta">Ver las facturas posteadas</a></p>
+    </div>
+}
+else
+{
+    @if (EsPosteada)
+    {
+        <DocumentoAvisoPosteado Documento="la factura" Numero="@(borrador.FacturaVentaNumero ?? string.Empty)" Href="@FacturaHref" />
+    }
+    @if (borrador.Estado == EstadoFacturaBorrador.Liberada)
+    {
+        <div class="mb-6"><MessageBox Type="warning" Message="El borrador está liberado: no admite cambios de cabecera ni de líneas hasta reabrirse. Puede postearse." /></div>
+    }
+
+    <!-- ── Cabecera ── -->
+    @if (MuestraFormCabecera)
+    {
+        <form method="get" action="@UrlBase" data-enhance class="mb-3 flex flex-wrap items-end gap-2" data-testid="buscar-socio">
+            @RetornoOculto
+            <div class="min-w-60 flex-1">
+                <label class="mb-1 block text-xs font-semibold text-slate-500" for="socioQuery">Buscar cliente por nombre (para los selectores)</label>
+                <input id="socioQuery" type="text" name="socioQuery" value="@SocioQuery" placeholder="ej. Comercial" class="@VentasCss.Filtro" />
+            </div>
+            <button type="submit" class="btn-press rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-sm hover:bg-slate-50">Buscar</button>
+            <p class="w-full text-xs text-slate-400">Se muestran los primeros @VentasOpciones.MaximoSocios clientes por nombre@(string.IsNullOrWhiteSpace(SocioQuery) ? "" : $" que contienen «{SocioQuery}»").</p>
+        </form>
+    }
+    <DocumentoCabeceraEditable Model="UpdateInput" FormName="guardar-cabecera" OnValidSubmit="GuardarCabeceraAsync"
+                               Mostrar="MuestraFormCabecera" CargaFallida="OpcionesCabeceraFallidas"
+                               MensajeCargaFallida="No fue posible cargar los clientes o los almacenes; recargue la página para modificar la cabecera.">
+        <input type="hidden" name="UpdateInput.Xmin" value="@UpdateInput!.Xmin" />
+        @* Datos que la cabecera editable no permite cambiar pero que el documento sigue mostrando (término, moneda, datos fiscales
+           del cliente de facturación y serie de borrador). *@
+        <p class="mb-4 flex flex-wrap gap-x-4 gap-y-1 rounded-xl border border-slate-100 bg-slate-50 px-4 py-2 text-xs text-slate-600" data-testid="cabecera-datos-fijos">
+            <span>Término: <strong>@(borrador.TerminoPagoCodigo ?? "Sin término")</strong></span>
+            <span>Moneda: <strong>@borrador.Moneda</strong></span>
+            <span>Razón social / RNC: <strong>@(string.IsNullOrWhiteSpace($"{borrador.RazonSocialFacturacion} {borrador.NumeroDocumentoFiscal}") ? "—" : $"{borrador.RazonSocialFacturacion} {borrador.NumeroDocumentoFiscal}".Trim())</strong></span>
+            <span>Serie de borrador: <strong>@(borrador.SerieBorradorCodigo ?? "—")</strong></span>
+        </p>
+        <CabeceraFacturaFields Model="UpdateInput" Prefix="UpdateInput" Socios="@socios.Items" Almacenes="@almacenes.Items" Vigente="@borrador"
+                               SeriesRegistro="@seriesRegistro.Items" SeriesCargaFallida="@seriesRegistro.CargaFallida" Proximo="@proximo" />
+        <div class="mt-4 flex flex-wrap items-center gap-3" data-testid="cabecera-acciones">
+            <a href="@UrlPropia" data-testid="limpiar-cabecera" class="btn-press rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-sm hover:bg-slate-50">Limpiar campos</a>
+            <a href="@Volver" data-testid="cancelar-cabecera" class="btn-press rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-sm hover:bg-slate-50">Cancelar</a>
+        </div>
+    </DocumentoCabeceraEditable>
+    @if (!MuestraFormCabecera)
+    {
+        <DocumentoCabecera Campos="@CamposCabecera" />
+    }
+
+    <!-- ── Líneas ── -->
+    @if (EsPosteada)
+    {
+        <DocumentoLineasLectura TLinea="LineaDocumento" Columnas="ColumnasDocumento.Factura"
+                                Lineas="@lineas.OrderBy(x => x.NumeroLinea).Select(LineaDocumento.Desde).ToList()" TextoVacio="El borrador no tiene líneas." />
+    }
+    else
+    {
+        <div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden mb-6">
+            <div class="px-6 py-4 border-b border-slate-100">
+                <h2 class="text-sm font-semibold text-slate-700">Líneas</h2>
+                <p class="mt-1 text-xs text-slate-500">@lineas.Count línea(s).</p>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-slate-100 text-sm" data-testid="tabla-lineas">
+                    <thead class="bg-slate-50">
+                        <tr>
+                            <th scope="col" class="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">#</th>
+                            <th scope="col" class="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Tipo</th>
+                            <th scope="col" class="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Producto / Cuenta</th>
+                            <th scope="col" class="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Descripción</th>
+                            <th scope="col" class="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Almacén</th>
+                            <th scope="col" class="px-4 py-3 text-right text-xs font-semibold text-slate-500 uppercase">Cantidad</th>
+                            <th scope="col" class="px-4 py-3 text-right text-xs font-semibold text-slate-500 uppercase">Precio</th>
+                            <th scope="col" class="px-4 py-3 text-right text-xs font-semibold text-slate-500 uppercase">Desc. %</th>
+                            <th scope="col" class="px-4 py-3 text-right text-xs font-semibold text-slate-500 uppercase">Importe</th>
+                            <th scope="col" class="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">IVA</th>
+                            <th scope="col" class="px-4 py-3 text-right text-xs font-semibold text-slate-500 uppercase">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-50 bg-white">
+                        @if (lineas.Count == 0)
+                        {
+                            <tr><td colspan="@ColumnasTabla" class="px-4 py-8 text-center text-slate-400 text-sm">@(MuestraFilaNueva ? "El borrador todavía no tiene líneas: agréguelas en la última fila." : "El borrador no tiene líneas.")</td></tr>
+                        }
+                        @foreach (var l in lineas.OrderBy(x => x.NumeroLinea))
+                        {
+                            if (EditaLineaEnFila && EditLineaId == l.Id)
+                            {
+                                <DocumentoFilaFormulario @key="l.Id" Variante="VarianteFilaFormulario.Edicion" Columnas="@ColumnasTabla">
+                                    @ContenidoEdicionLinea
+                                </DocumentoFilaFormulario>
+                                continue;
+                            }
+
+                            <tr @key="l.Id" class="hover:bg-slate-50">
+                                <td class="px-4 py-3 text-slate-400 text-xs">@l.NumeroLinea</td>
+                                <td class="px-4 py-3 text-xs text-slate-700">@VentasOpciones.TipoLinea(l.Tipo)</td>
+                                <td class="px-4 py-3 text-xs text-slate-700">@(l.ProductoCodigo ?? l.CuentaContableNumero ?? "—")</td>
+                                <td class="px-4 py-3 text-slate-700">@l.Descripcion</td>
+                                <td class="px-4 py-3 text-xs text-slate-500">@(l.AlmacenCodigo ?? "—")</td>
+                                @if (l.Tipo == TipoLineaFactura.Comentario)
+                                {
+                                    <td colspan="5"></td>
+                                }
+                                else
+                                {
+                                    <td class="px-4 py-3 text-right text-slate-700">@Cantidad(l.Cantidad) <span class="text-xs text-slate-400">@l.UnidadMedidaCodigo</span></td>
+                                    <td class="px-4 py-3 text-right text-slate-700">@l.PrecioUnitario.ToString("0.00##", CultureInfo.InvariantCulture)</td>
+                                    <td class="px-4 py-3 text-right text-slate-500">@(l.PorcentajeDescuentoLinea == 0 ? "—" : l.PorcentajeDescuentoLinea.ToString("0.#####", CultureInfo.InvariantCulture))</td>
+                                    <td class="px-4 py-3 text-right font-semibold text-slate-800">@VentasOpciones.Importe(l.ImporteLinea)</td>
+                                    <td class="px-4 py-3 text-xs text-slate-500">@l.IdentificadorIva @(l.PorcentajeIva.ToString("0.##", CultureInfo.InvariantCulture))%</td>
+                                }
+                                <td class="px-4 py-3 text-right">
+                                    <div class="flex items-center justify-end gap-2">
+                                        @if (canModify && Abierta)
+                                        {
+                                            <a href="@BuildUrl(editLineaId: l.Id)" class="btn-press rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-100" title="Modificar línea">Modificar</a>
+                                        }
+                                        @if (canDelete && Abierta)
+                                        {
+                                            <a href="@BuildUrl(deleteLineaId: l.Id)" class="btn-press rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-xs font-semibold text-red-700 hover:bg-red-100" title="Eliminar línea">Eliminar</a>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                        @if (EditaLineaEnFila && EditLineaId is { } editada && lineas.All(x => x.Id != editada))
+                        {
+                            @* La línea a modificar no está en la lista (borrada por otro usuario): su fila de edición muestra el aviso. *@
+                            <DocumentoFilaFormulario Variante="VarianteFilaFormulario.Edicion" Columnas="@ColumnasTabla">
+                                @ContenidoEdicionLinea
+                            </DocumentoFilaFormulario>
+                        }
+                        @if (MuestraFilaNueva)
+                        {
+                            <DocumentoFilaFormulario Columnas="@ColumnasTabla">
+                                @ContenidoAltaLinea
+                            </DocumentoFilaFormulario>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+
+    <!-- ── Totales ── -->
+    <DocumentoTotales Totales="@(totales is null ? null : TotalesDocumento.Desde(totales, lineas.Sum(l => l.ImporteDescuentoLinea)))"
+                      Titulo="@(EsPosteada ? "Totales" : "Totales (vista previa)")" />
+
+    @if (MuestraDialogoPosteo)
+    {
+        <ConfirmDialog Title="Confirmar posteo de la factura" Message="@($"Se generará la factura legal con el próximo número de la serie {borrador.SerieRegistroCodigo}, las salidas de inventario, el movimiento del cliente y el asiento contable. Esta acción no se puede deshacer.")" Variant="success" CancelHref="@UrlPropia">
+            @if (posteoError is not null)
+            {
+                <div class="mb-4" data-testid="errores-posteo"><MessageBox Type="warning" Message="@posteoError" Errors="@posteoErrores" /></div>
+            }
+            <p class="rounded-xl border border-brand-100 bg-brand-50 px-4 py-3 text-sm text-brand-900">@borrador.Numero — @borrador.NombreFacturacion (@lineas.Count línea(s))@(totales is null ? "" : $" · Total {VentasOpciones.Importe(totales.ImporteTotal)}")</p>
+            <EditForm Model="PostearInput" FormName="confirm-postear" OnValidSubmit="PostearAsync" class="mt-4">
+                <button type="submit" class="btn-press rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-700">Sí, postear</button>
+                <a href="@UrlPropia" class="btn-press ml-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-sm hover:bg-slate-50">Cancelar</a>
+            </EditForm>
+        </ConfirmDialog>
+    }
+
+    @if (MuestraDialogoBorrarLinea)
+    {
+        <ConfirmDialog Title="Confirmar eliminación" Message="Esta acción eliminará la línea seleccionada del borrador." Variant="danger" CancelHref="@UrlPropia">
+            <p class="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-900">@(lineaAEliminar is null ? DeleteLineaId?.ToString() : $"Línea {lineaAEliminar.NumeroLinea} — {VentasOpciones.TipoLinea(lineaAEliminar.Tipo)}: {lineaAEliminar.Descripcion}")</p>
+            <EditForm Model="DeleteInputLinea" FormName="delete-linea" OnValidSubmit="DeleteLineaAsync" class="mt-4">
+                <input type="hidden" name="DeleteInputLinea.Id" value="@DeleteLineaId" />
+                <button type="submit" class="btn-press rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-700">Sí, eliminar</button>
+                <a href="@UrlPropia" class="btn-press ml-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-sm hover:bg-slate-50">Cancelar</a>
+            </EditForm>
+        </ConfirmDialog>
+    }
+
+    @if (MuestraDialogoEliminar)
+    {
+        <ConfirmDialog Title="Eliminar borrador" Message="@($"Se eliminará el borrador {borrador.Numero} con todas sus líneas. Esta acción no se puede deshacer.")" Variant="danger" CancelHref="@UrlPropia">
+            <EditForm Model="DeleteInput" FormName="delete-borrador" OnValidSubmit="EliminarBorradorAsync" class="mt-4">
+                <button type="submit" class="btn-press rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-700">Sí, eliminar</button>
+                <a href="@UrlPropia" class="btn-press ml-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-sm hover:bg-slate-50">Cancelar</a>
+            </EditForm>
+        </ConfirmDialog>
+    }
+}
+
+@* Formularios de acción que el estado (borrador posteado/eliminado/liberado, línea borrada) o el permiso ya no dejan mostrar:
+   se mantiene en el árbol un EditForm vacío con el MISMO FormName y handler, para que un POST obsoleto, doble o forzado llegue
+   al handler y reciba el mensaje real (404/409/400/403 de la API o el de la guarda) en vez del 400 genérico de Blazor
+   ("Cannot submit the form…"). La autorización real la hace la API. guardar-cabecera lo mantiene DocumentoCabeceraEditable
+   (Mostrar=false) mientras haya borrador; sin borrador, va aquí. *@
+@if (borrador is null)
+{
+    <EditForm Model="UpdateInput" FormName="guardar-cabecera" OnValidSubmit="GuardarCabeceraAsync"></EditForm>
+}
+@if (!MuestraFormAgregar)
+{
+    <EditForm Model="AddInput" FormName="add-linea" OnValidSubmit="CreateLineaAsync"></EditForm>
+}
+@if (!MuestraFormModificar)
+{
+    <EditForm Model="UpdateInputLinea" FormName="update-linea" OnValidSubmit="UpdateLineaAsync"></EditForm>
+}
+@if (!MuestraLiberar)
+{
+    <EditForm Model="LiberarInput" FormName="liberar" OnValidSubmit="LiberarAsync"></EditForm>
+}
+@if (!MuestraReabrir)
+{
+    <EditForm Model="ReabrirInput" FormName="reabrir" OnValidSubmit="ReabrirAsync"></EditForm>
+}
+@if (!MuestraDialogoPosteo)
+{
+    <EditForm Model="PostearInput" FormName="confirm-postear" OnValidSubmit="PostearAsync"></EditForm>
+}
+@if (!MuestraDialogoBorrarLinea)
+{
+    <EditForm Model="DeleteInputLinea" FormName="delete-linea" OnValidSubmit="DeleteLineaAsync"></EditForm>
+}
+@if (!MuestraDialogoEliminar)
+{
+    <EditForm Model="DeleteInput" FormName="delete-borrador" OnValidSubmit="EliminarBorradorAsync"></EditForm>
+}
+
+@code {
+    private const string BorradorNoDisponible = "No se encontró el borrador de factura: puede haber sido posteado o eliminado por otro usuario.";
+    /// <summary>Guarda de los POST sin borrador: si la carga falló (loadError) no se sabe si existe, así que se pide recargar.</summary>
+    private string BorradorNoCargado => loadError is null ? BorradorNoDisponible : "No fue posible cargar el borrador; recargue la página.";
+    private const string InputCss = "block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20";
+
+    [Parameter] public Guid BorradorId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    // [SupplyParameterFromQuery] no admite enums: el tipo de línea viaja como entero (1 Producto, 2 CuentaContable, 3 Comentario).
+    [SupplyParameterFromQuery(Name = "tipo")] private int? TipoQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "addProductoQuery")] private string? AddProductoQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "addProductoId")] private Guid? AddProductoId { get; set; }
+    [SupplyParameterFromQuery(Name = "editLineaId")] private Guid? EditLineaId { get; set; }
+    [SupplyParameterFromQuery(Name = "editProductoQuery")] private string? EditProductoQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "editProductoId")] private Guid? EditProductoIdOverride { get; set; }
+    [SupplyParameterFromQuery(Name = "editBuscar")] private bool EditBuscarProducto { get; set; }
+    [SupplyParameterFromQuery(Name = "deleteLineaId")] private Guid? DeleteLineaId { get; set; }
+    [SupplyParameterFromQuery(Name = "postear")] private bool PostearConfirm { get; set; }
+    [SupplyParameterFromQuery(Name = "eliminar")] private bool EliminarConfirm { get; set; }
+    [SupplyParameterFromQuery(Name = "socioQuery")] private string? SocioQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "returnUrl")] private string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromForm(FormName = "add-linea")] private LineaFacturaForm? AddInput { get; set; }
+    [SupplyParameterFromForm(FormName = "update-linea")] private LineaFacturaForm? UpdateInputLinea { get; set; }
+    [SupplyParameterFromForm(FormName = "delete-linea")] private DeleteLineaForm? DeleteInputLinea { get; set; }
+    [SupplyParameterFromForm(FormName = "liberar")] private AccionForm? LiberarInput { get; set; }
+    [SupplyParameterFromForm(FormName = "reabrir")] private AccionForm? ReabrirInput { get; set; }
+    [SupplyParameterFromForm(FormName = "confirm-postear")] private AccionForm? PostearInput { get; set; }
+    [SupplyParameterFromForm(FormName = "guardar-cabecera")] private FacturasVentaBorradores.BorradorForm? UpdateInput { get; set; }
+    [SupplyParameterFromForm(FormName = "delete-borrador")] private AccionForm? DeleteInput { get; set; }
+
+    private const int ColumnasTabla = 11;
+
+    private string UrlBase => $"/facturas-venta/borradores/{BorradorId}";
+
+    /// <summary>Esta página sin acciones transitorias, conservando el returnUrl (Cancelar de los diálogos).</summary>
+    private string UrlPropia => BuildUrl();
+
+    private string Volver => RetornoLocal.Volver(ReturnUrl, "/facturas-venta/borradores");
+
+    private string FacturaHref => borrador?.FacturaVentaNumero is { } numero ? $"/facturas-venta/{Uri.EscapeDataString(numero)}" : "/facturas-venta";
+
+    private IReadOnlyList<Miga> Migas => [new("Facturación", "/modulos/facturacion"), new("Borradores de factura", Volver), new(borrador?.Numero ?? "Borrador")];
+
+    private IReadOnlyList<AccionPagina> VerDocumento => borrador is null ? [] :
+    [
+        new("Cliente", IconosModulo.Persona, _ => $"/clientes/{borrador.SocioNegocioId}", ApplicationPolicies.CanConsult, RequiereSeleccion: true),
+        new("Movimientos del cliente", IconosModulo.Lista, _ => $"/ventas/movimientos-cliente?socioId={borrador.SocioNegocioFacturarAId}", ApplicationPolicies.CanConsult, RequiereSeleccion: true),
+    ];
+
+    /// <summary>Cabecera en solo lectura (Liberada, sin permiso de modificar o Posteada); la serie, con CamposDocumento.Series (contrato S11, I3).</summary>
+    private IReadOnlyList<CampoDocumento> CamposCabecera
+    {
+        get
+        {
+            if (borrador is null)
+            {
+                return [];
+            }
+
+            var campos = new List<CampoDocumento>
+            {
+                new("Vender a", $"{borrador.SocioNegocioCodigo} — {borrador.SocioNegocioNombre}", $"/clientes/{borrador.SocioNegocioId}"),
+                new("Facturar a", $"{borrador.SocioNegocioFacturarACodigo} — {borrador.NombreFacturacion}", $"/clientes/{borrador.SocioNegocioFacturarAId}",
+                    $"{borrador.RazonSocialFacturacion} {borrador.NumeroDocumentoFiscal}".Trim()),
+                new("Fechas", $"Reg. {EntradaFecha.Formatear(borrador.FechaRegistro)} · Doc. {EntradaFecha.Formatear(borrador.FechaDocumento)}", null,
+                    $"Vence {EntradaFecha.Formatear(borrador.FechaVencimiento)}{(borrador.TerminoPagoCodigo is null ? "" : $" ({borrador.TerminoPagoCodigo})")}"),
+                new("Almacén / Moneda", $"{borrador.AlmacenCodigo} · {borrador.Moneda}"),
+                CamposDocumento.Series(borrador.SerieRegistroCodigo, EsPosteada ? null : proximo),
+            };
+            if (EsPosteada && borrador.FacturaVentaNumero is { } factura)
+            {
+                campos.Add(new("Factura", factura, FacturaHref));
+            }
+
+            campos.Add(new("Descripción", string.IsNullOrWhiteSpace(borrador.Descripcion) ? "—" : borrador.Descripcion, Ancho: true));
+            return campos;
+        }
+    }
+
+    private TipoLineaFactura AddTipo => TipoQuery is 2 ? TipoLineaFactura.CuentaContable : TipoQuery is 3 ? TipoLineaFactura.Comentario : TipoLineaFactura.Producto;
+
+    private bool Abierta => borrador?.Estado == EstadoFacturaBorrador.Abierta;
+
+    private bool EsPosteada => borrador?.Estado == EstadoFacturaBorrador.Posteada;
+
+    private bool MuestraFormCabecera => borrador is not null && canModify && Abierta;
+
+    // F7: el fallo de carga de series NO cuenta (el selector conserva la serie actual del borrador).
+    private bool OpcionesCabeceraFallidas => socios.CargaFallida || almacenes.CargaFallida;
+
+    private bool PuedeEliminar => borrador is not null && canDelete && Abierta;
+
+    private bool MuestraDialogoEliminar => EliminarConfirm && PuedeEliminar;
+
+    private bool MuestraFilaNueva => borrador is not null && canAdd && Abierta;
+
+    private bool EditaLineaEnFila => borrador is not null && canModify && Abierta && EditLineaId.HasValue;
+
+    // Qué formularios de acción están visibles (el resto se mantiene vacío en el árbol, ver el final del marcado).
+    private bool MuestraFormAgregar => borrador is not null && canAdd && Abierta && !(AddTipo == TipoLineaFactura.Producto && addProducto is null);
+
+    private bool MuestraFormModificar => borrador is not null && canModify && Abierta && EditLineaId.HasValue && lineaAEditar is not null
+        && !(lineaAEditar.Tipo == TipoLineaFactura.Producto && editProducto is null);
+
+    private bool MuestraLiberar => borrador is not null && canModify && Abierta;
+
+    private bool MuestraReabrir => borrador is not null && canModify && borrador.Estado == EstadoFacturaBorrador.Liberada;
+
+    private bool MuestraDialogoPosteo => borrador is not null && PostearConfirm && canModify && !EsPosteada;
+
+    private bool MuestraDialogoBorrarLinea => borrador is not null && DeleteLineaId.HasValue && canDelete && Abierta;
+
+    private FacturaVentaBorradorResponse? borrador;
+    private IReadOnlyList<LineaFacturaVentaBorradorResponse> lineas = [];
+    private TotalesFactura? totales;
+    private string? loadError;
+    private string? message;
+    private string messageType = "info";
+    private IReadOnlyList<string> errores = [];
+    private string? posteoError;
+    private IReadOnlyList<string> posteoErrores = [];
+
+    private OpcionesCargadas<AlmacenResponse> almacenes = OpcionesCargadas<AlmacenResponse>.SinCargar;
+    private OpcionesCargadas<CuentaContableResponse> cuentas = OpcionesCargadas<CuentaContableResponse>.SinCargar;
+    private OpcionesCargadas<GrupoOpcion> gruposIva = OpcionesCargadas<GrupoOpcion>.SinCargar;
+    private OpcionesCargadas<SocioNegocioResponse> socios = OpcionesCargadas<SocioNegocioResponse>.SinCargar;
+    private OpcionesCargadas<SerieResponse> seriesRegistro = OpcionesCargadas<SerieResponse>.SinCargar;
+    private ProximoVista? proximo;
+    private PermisosPagina? permisos;
+
+    private ProductoResponse? addProducto;
+    private IReadOnlyList<ProductoResponse> addProductoOpciones = [];
+    private bool addProductoOpcionesCargaFallida;
+    private ProductoResponse? editProducto;
+    private IReadOnlyList<ProductoResponse> editProductoOpciones = [];
+    private bool editProductoOpcionesCargaFallida;
+    private LineaFacturaVentaBorradorResponse? lineaAEditar;
+    private LineaFacturaVentaBorradorResponse? lineaAEliminar;
+
+    private bool addInputNuevo;
+    private bool canAdd;
+    private bool canModify;
+    private bool canDelete;
+
+    [CascadingParameter] private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        // En un GET el formulario de alta es nuevo; en un POST llega enlazado y no se retoca (el precio vacío debe fallar).
+        addInputNuevo = AddInput is null;
+        AddInput ??= new() { Tipo = (short)AddTipo, CantidadTexto = AddTipo == TipoLineaFactura.Comentario ? null : "1" };
+        UpdateInputLinea ??= new();
+        DeleteInputLinea ??= new();
+        LiberarInput ??= new();
+        ReabrirInput ??= new();
+        PostearInput ??= new();
+        UpdateInput ??= new();
+        DeleteInput ??= new();
+
+        permisos = await PermisosPagina.CargarAsync(AuthorizationService, AuthenticationStateTask);
+        // Legacy: (canAdd, canModify, canDelete) = (permisos.CanAdd, permisos.CanModify, permisos.CanDelete);
+        canAdd = await permisos.PuedeAsync(ApplicationPolicies.CanCapturarFactura);
+        canModify = await permisos.PuedeAsync(ApplicationPolicies.CanEmitirFactura);
+        canDelete = permisos.CanDelete;
+
+        try
+        {
+            borrador = await FacturaApiClient.GetBorradorAsync(BorradorId);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not load borrador {Id}.", BorradorId);
+            loadError = "No fue posible cargar el borrador de factura.";
+            return;
+        }
+
+        if (borrador is null)
+        {
+            return;
+        }
+
+        try
+        {
+            lineas = await FacturaApiClient.ListLineasAsync(BorradorId) ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not load líneas of borrador {Id}.", BorradorId);
+            Show("danger", "No fue posible cargar las líneas del borrador.");
+        }
+
+        try
+        {
+            totales = await FacturaApiClient.GetTotalesAsync(BorradorId);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not load totales of borrador {Id}.", BorradorId);
+        }
+
+        if (!EsPosteada)
+        {
+            // Vista previa del próximo número de la serie de registro (sin reserva, NS15); un fallo se muestra junto a la serie.
+            proximo = await SeriesOpciones.ProximoAsync(SerieApiClient, borrador.SerieRegistroId, Logger);
+        }
+
+        if (Ok is not null)
+        {
+            (messageType, message) = Ok switch
+            {
+                "creado" => ("success", "Borrador creado. Agregue sus líneas."),
+                "copiado" => ("success", "Borrador creado desde la factura. Revise las líneas y postéelo."),
+                "modificado" => ("success", "Cabecera modificada satisfactoriamente."),
+                "linea_creada" => ("success", "Línea agregada satisfactoriamente."),
+                "linea_modificada" => ("success", "Línea modificada satisfactoriamente."),
+                "linea_eliminada" => ("success", "Línea eliminada satisfactoriamente."),
+                "liberado" => ("success", "Borrador liberado."),
+                "reabierto" => ("success", "Borrador reabierto."),
+                _ => ("info", null)
+            };
+        }
+
+        if (Abierta && (canAdd || canModify))
+        {
+            almacenes = await VentasOpciones.AlmacenesAsync(AlmacenApiClient, Logger);
+            cuentas = await VentasOpciones.CuentasCapturaDirectaAsync(CuentaApiClient, Logger);
+            gruposIva = await VentasOpciones.GruposIvaProductoAsync(GrupoApiClient, Logger);
+        }
+
+        if (MuestraFormCabecera)
+        {
+            socios = await VentasOpciones.SociosAsync(SocioApiClient, SocioQuery, Logger);
+            seriesRegistro = await SeriesOpciones.ActivasAsync(SerieApiClient, TipoDocumentoSerie.FacturaVenta, Logger);
+            // Solo se rellena con lo guardado cuando NO llegó el formulario de la cabecera (Xmin = 0).
+            if (UpdateInput.Xmin == 0)
+            {
+                UpdateInput.SocioNegocioId = borrador.SocioNegocioId;
+                UpdateInput.SocioNegocioFacturarAId = borrador.SocioNegocioFacturarAId;
+                UpdateInput.FechaRegistroTexto = EntradaFecha.Formatear(borrador.FechaRegistro);
+                UpdateInput.FechaDocumentoTexto = EntradaFecha.Formatear(borrador.FechaDocumento);
+                UpdateInput.FechaVencimientoTexto = EntradaFecha.Formatear(borrador.FechaVencimiento);
+                UpdateInput.AlmacenId = borrador.AlmacenId;
+                UpdateInput.Descripcion = borrador.Descripcion;
+                UpdateInput.SerieRegistroId = borrador.SerieRegistroId;
+                UpdateInput.Xmin = borrador.Xmin;
+            }
+        }
+
+        if (DeleteLineaId.HasValue && canDelete)
+        {
+            lineaAEliminar = lineas.FirstOrDefault(x => x.Id == DeleteLineaId.Value);
+        }
+
+        if (EditLineaId.HasValue)
+        {
+            lineaAEditar = lineas.FirstOrDefault(x => x.Id == EditLineaId.Value);
+            if (lineaAEditar is null)
+            {
+                try { lineaAEditar = await FacturaApiClient.GetLineaAsync(EditLineaId.Value); }
+                catch (Exception ex) { Logger.LogWarning(ex, "Could not load línea {Id}.", EditLineaId); }
+            }
+
+            // Solo se rellena con lo guardado cuando NO llegó un formulario de modificación (Xmin = 0).
+            if (lineaAEditar is not null && UpdateInputLinea.Xmin == 0)
+            {
+                UpdateInputLinea.Tipo = (short)lineaAEditar.Tipo;
+                UpdateInputLinea.AlmacenId = lineaAEditar.AlmacenId;
+                UpdateInputLinea.CuentaContableId = lineaAEditar.CuentaContableId;
+                UpdateInputLinea.GrupoIvaProductoId = lineaAEditar.Tipo == TipoLineaFactura.CuentaContable ? lineaAEditar.GrupoIvaProductoId : null;
+                UpdateInputLinea.CantidadTexto = lineaAEditar.Tipo == TipoLineaFactura.Comentario ? null : Cantidad(lineaAEditar.Cantidad);
+                UpdateInputLinea.PrecioUnitarioTexto = lineaAEditar.Tipo == TipoLineaFactura.Comentario ? null : lineaAEditar.PrecioUnitario.ToString("0.00##", CultureInfo.InvariantCulture);
+                UpdateInputLinea.PorcentajeDescuentoTexto = lineaAEditar.PorcentajeDescuentoLinea == 0 ? null : lineaAEditar.PorcentajeDescuentoLinea.ToString("0.#####", CultureInfo.InvariantCulture);
+                UpdateInputLinea.Descripcion = lineaAEditar.Descripcion;
+                UpdateInputLinea.Xmin = lineaAEditar.Xmin;
+            }
+        }
+
+        if (Abierta && AddTipo == TipoLineaFactura.Producto)
+        {
+            await CargarProductoAgregarAsync();
+        }
+
+        if (Abierta && lineaAEditar?.Tipo == TipoLineaFactura.Producto)
+        {
+            await CargarProductoEditarAsync();
+        }
+    }
+
+    private async Task CargarProductoAgregarAsync()
+    {
+        if (AddProductoId is { } id)
+        {
+            try { addProducto = await ProductoApiClient.GetByIdAsync(id); }
+            catch (Exception ex) { Logger.LogWarning(ex, "Could not load producto {Id}.", id); }
+            if (addProducto is not null)
+            {
+                // El precio es obligatorio (Task 8.4): se propone el precio de venta (unidad base) si es mayor que cero.
+                if (addInputNuevo && addProducto.PrecioVenta > 0 && string.IsNullOrWhiteSpace(AddInput!.PrecioUnitarioTexto))
+                {
+                    AddInput.PrecioUnitarioTexto = addProducto.PrecioVenta.ToString("0.00##", CultureInfo.InvariantCulture);
+                }
+
+                return;
+            }
+        }
+
+        (addProductoOpciones, addProductoOpcionesCargaFallida) = await BuscarProductosAsync(AddProductoQuery);
+    }
+
+    private async Task CargarProductoEditarAsync()
+    {
+        if (EditProductoIdOverride is null && !EditBuscarProducto)
+        {
+            // Por defecto se conserva el producto guardado en la línea (sus datos básicos ya vienen en la respuesta).
+            editProducto = new ProductoResponse
+            {
+                Id = lineaAEditar!.ProductoId ?? Guid.Empty,
+                Codigo = lineaAEditar.ProductoCodigo ?? string.Empty,
+                UnidadMedidaBaseId = lineaAEditar.UnidadMedidaId ?? Guid.Empty,
+                UnidadMedidaCodigo = lineaAEditar.UnidadMedidaCodigo ?? string.Empty,
+            };
+            return;
+        }
+
+        if (EditProductoIdOverride is { } id)
+        {
+            try { editProducto = await ProductoApiClient.GetByIdAsync(id); }
+            catch (Exception ex) { Logger.LogWarning(ex, "Could not load producto {Id}.", id); }
+            if (editProducto is not null) return;
+        }
+
+        (editProductoOpciones, editProductoOpcionesCargaFallida) = await BuscarProductosAsync(EditProductoQuery);
+    }
+
+    private async Task<(IReadOnlyList<ProductoResponse>, bool)> BuscarProductosAsync(string? termino)
+    {
+        try
+        {
+            var filtro = new ProductoSearchFilter(null, EmptyAsNull(termino), null, null, null, null, null, null);
+            var pagina = await ProductoApiClient.ListAsync(filtro, new PageRequest(1, 20, "Nombre", Descendente: false));
+            return (pagina.Items, false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not load productos.");
+            return ([], true);
+        }
+    }
+
+    private bool OpcionesFallidas(TipoLineaFactura tipo) => tipo switch
+    {
+        TipoLineaFactura.Producto => almacenes.CargaFallida,
+        TipoLineaFactura.CuentaContable => cuentas.CargaFallida || gruposIva.CargaFallida,
+        _ => false
+    };
+
+    private RenderFragment CamposLinea(LineaFacturaForm model, string prefix, TipoLineaFactura tipo, LineaFacturaVentaBorradorResponse? vigente) => __builder =>
+    {
+        <input type="hidden" name="@($"{prefix}.Tipo")" value="@((short)tipo)" />
+        @if (OpcionesFallidas(tipo))
+        {
+            <div class="mb-4"><MessageBox Type="danger" Message="No fue posible cargar las opciones de la línea (almacenes, cuentas o grupos de IVA). No se puede guardar hasta que carguen; recargue la página." /></div>
+        }
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            @if (tipo == TipoLineaFactura.Producto)
+            {
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1" for="@($"{prefix}_AlmacenId")">Almacén</label>
+                    <select id="@($"{prefix}_AlmacenId")" name="@($"{prefix}.AlmacenId")" class="@InputCss">
+                        <option value="" selected="@(model.AlmacenId is null)">— El de la cabecera (@borrador!.AlmacenCodigo) —</option>
+                        @if (model.AlmacenId is { } almacenId && almacenes.Items.All(a => a.Id != almacenId))
+                        {
+                            <option value="@almacenId" selected="selected">@(vigente?.AlmacenId == almacenId && vigente.AlmacenCodigo is not null ? $"{vigente.AlmacenCodigo} (no disponible)" : $"Almacén no disponible ({almacenId})")</option>
+                        }
+                        @foreach (var a in almacenes.Items)
+                        {
+                            <option value="@a.Id" selected="@(a.Id == model.AlmacenId)">@a.Codigo — @a.Nombre</option>
+                        }
+                    </select>
+                </div>
+            }
+            @if (tipo == TipoLineaFactura.CuentaContable)
+            {
+                <div class="sm:col-span-2">
+                    <label class="block text-sm font-medium text-slate-700 mb-1" for="@($"{prefix}_CuentaContableId")">Cuenta contable <span class="text-red-500">*</span></label>
+                    <select id="@($"{prefix}_CuentaContableId")" name="@($"{prefix}.CuentaContableId")" class="@InputCss">
+                        <option value="" selected="@(model.CuentaContableId is null)">— Seleccione —</option>
+                        @if (model.CuentaContableId is { } cuentaId && cuentas.Items.All(c => c.Id != cuentaId))
+                        {
+                            <option value="@cuentaId" selected="selected">@(vigente?.CuentaContableId == cuentaId && vigente.CuentaContableNumero is not null ? $"{vigente.CuentaContableNumero} (no elegible)" : $"Cuenta no disponible ({cuentaId})")</option>
+                        }
+                        @foreach (var c in cuentas.Items)
+                        {
+                            <option value="@c.Id" selected="@(c.Id == model.CuentaContableId)">@c.Numero — @c.Nombre</option>
+                        }
+                    </select>
+                    <ValidationMessage For="() => model.CuentaContableId" />
+                    <p class="mt-1 text-xs text-slate-400">Solo cuentas de posteo, no bloqueadas y de posteo directo.</p>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1" for="@($"{prefix}_GrupoIvaProductoId")">Grupo de IVA de producto <span class="text-red-500">*</span></label>
+                    <select id="@($"{prefix}_GrupoIvaProductoId")" name="@($"{prefix}.GrupoIvaProductoId")" class="@InputCss">
+                        <option value="" selected="@(model.GrupoIvaProductoId is null)">— Seleccione —</option>
+                        @if (model.GrupoIvaProductoId is { } grupoId && gruposIva.Items.All(g => g.Id != grupoId))
+                        {
+                            <option value="@grupoId" selected="selected">Grupo no disponible (@grupoId)</option>
+                        }
+                        @foreach (var g in gruposIva.Items)
+                        {
+                            <option value="@g.Id" selected="@(g.Id == model.GrupoIvaProductoId)">@g.Rotulo</option>
+                        }
+                    </select>
+                    <ValidationMessage For="() => model.GrupoIvaProductoId" />
+                </div>
+            }
+            @if (tipo != TipoLineaFactura.Comentario)
+            {
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1" for="@($"{prefix}_CantidadTexto")">Cantidad <span class="text-red-500">*</span></label>
+                    <input id="@($"{prefix}_CantidadTexto")" type="text" inputmode="decimal" name="@($"{prefix}.CantidadTexto")" value="@model.CantidadTexto" class="@InputCss" />
+                    <ValidationMessage For="() => model.CantidadTexto" />
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1" for="@($"{prefix}_PrecioUnitarioTexto")">Precio unitario <span class="text-red-500">*</span></label>
+                    <input id="@($"{prefix}_PrecioUnitarioTexto")" type="text" inputmode="decimal" name="@($"{prefix}.PrecioUnitarioTexto")" value="@model.PrecioUnitarioTexto"
+                           aria-describedby="@($"{prefix}_PrecioAyuda")" class="@InputCss" />
+                    <ValidationMessage For="() => model.PrecioUnitarioTexto" />
+                    <p id="@($"{prefix}_PrecioAyuda")" class="mt-1 text-xs text-slate-400" data-testid="ayuda-precio">Mayor que cero; @LineaFacturaForm.AyudaRegalo.</p>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1" for="@($"{prefix}_PorcentajeDescuentoTexto")">Descuento %</label>
+                    <input id="@($"{prefix}_PorcentajeDescuentoTexto")" type="text" inputmode="decimal" name="@($"{prefix}.PorcentajeDescuentoTexto")" value="@model.PorcentajeDescuentoTexto" placeholder="0" class="@InputCss" />
+                    <ValidationMessage For="() => model.PorcentajeDescuentoTexto" />
+                </div>
+            }
+            <div class="@(tipo == TipoLineaFactura.Comentario ? "sm:col-span-2 lg:col-span-4" : "sm:col-span-2")">
+                <label class="block text-sm font-medium text-slate-700 mb-1" for="@($"{prefix}_Descripcion")">Descripción@(tipo == TipoLineaFactura.Comentario ? " *" : "")</label>
+                <input id="@($"{prefix}_Descripcion")" type="text" name="@($"{prefix}.Descripcion")" value="@model.Descripcion" maxlength="200"
+                       placeholder="@(tipo == TipoLineaFactura.Producto ? "Vacío = nombre del producto" : tipo == TipoLineaFactura.CuentaContable ? "Vacío = nombre de la cuenta" : "")" class="@InputCss" />
+                <ValidationMessage For="() => model.Descripcion" />
+            </div>
+        </div>
+        @if (tipo == TipoLineaFactura.Producto)
+        {
+            <p class="mt-2 text-xs text-slate-400">La línea usa la unidad base del producto.</p>
+        }
+    };
+
+    /// <summary>Contenido de la fila de alta (NS17): pestañas de tipo y buscador de producto o formulario add-linea.</summary>
+    private RenderFragment ContenidoAltaLinea => __builder =>
+    {
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <p class="text-sm font-bold text-green-800">Agregar línea</p>
+            <div class="flex items-center gap-1 text-xs" data-testid="tipos-linea">
+                @foreach (var t in new[] { TipoLineaFactura.Producto, TipoLineaFactura.CuentaContable, TipoLineaFactura.Comentario })
+                {
+                    <a href="@BuildUrl(tipo: (int)t)" class="@(AddTipo == t ? "rounded-lg bg-green-600 px-3 py-1 font-semibold text-white" : "rounded-lg border border-green-200 bg-white px-3 py-1 font-semibold text-green-700 hover:bg-green-50")">@VentasOpciones.TipoLinea(t)</a>
+                }
+            </div>
+        </div>
+        @if (AddTipo == TipoLineaFactura.Producto && addProducto is null)
+        {
+            <BuscadorProducto ActionUrl="@UrlBase" QueryParamName="addProductoQuery" Termino="@AddProductoQuery"
+                              Resultados="@addProductoOpciones" CargaFallida="@addProductoOpcionesCargaFallida"
+                              ConstruirUrlUsar="@(id => BuildUrl(tipo: 1, addProductoId: id, addProductoQuery: AddProductoQuery))">
+                <CamposOcultos><input type="hidden" name="tipo" value="1" />@RetornoOculto</CamposOcultos>
+            </BuscadorProducto>
+        }
+        else
+        {
+            @if (AddTipo == TipoLineaFactura.Producto && addProducto is not null)
+            {
+                <div class="mb-4 flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                    <p class="text-sm text-slate-700">Producto: <span class="font-semibold">@addProducto.Codigo — @addProducto.Nombre</span>
+                        <span class="text-slate-400 text-xs">· Unidad base: @addProducto.UnidadMedidaCodigo · Precio de venta: @addProducto.PrecioVenta.ToString("0.00##", CultureInfo.InvariantCulture)</span></p>
+                    <a href="@BuildUrl(tipo: 1)" class="btn-press rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50">Cambiar producto</a>
+                </div>
+            }
+            <EditForm Model="AddInput" FormName="add-linea" OnValidSubmit="CreateLineaAsync" Enhance="true">
+                <DataAnnotationsValidator />
+                @CamposLinea(AddInput!, "AddInput", AddTipo, null)
+                <div class="mt-5 flex items-center gap-3">
+                    @if (!OpcionesFallidas(AddTipo))
+                    {
+                        <button type="submit" class="btn-press rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700 shadow-sm">Agregar línea</button>
+                    }
+                    <a href="@BuildUrl(tipo: (int)AddTipo)" class="btn-press rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-sm hover:bg-slate-50">Limpiar campos</a>
+                </div>
+            </EditForm>
+        }
+    };
+
+    /// <summary>Contenido de la fila de edición (NS17): buscador de producto o formulario update-linea de la línea elegida.</summary>
+    private RenderFragment ContenidoEdicionLinea => __builder =>
+    {
+        <p class="mb-3 text-sm font-bold text-amber-800">Modificar línea @(lineaAEditar?.NumeroLinea)</p>
+        @if (lineaAEditar is null)
+        {
+            <MessageBox Type="warning" Message="No se encontró la línea seleccionada. Puede haber sido eliminada por otro usuario." />
+        }
+        else if (lineaAEditar.Tipo == TipoLineaFactura.Producto && editProducto is null)
+        {
+            <BuscadorProducto ActionUrl="@UrlBase" QueryParamName="editProductoQuery" Termino="@EditProductoQuery"
+                              Resultados="@editProductoOpciones" CargaFallida="@editProductoOpcionesCargaFallida"
+                              ConstruirUrlUsar="@(id => BuildUrl(editLineaId: EditLineaId, editProductoId: id))">
+                <CamposOcultos>
+                    <input type="hidden" name="editLineaId" value="@EditLineaId" />
+                    <input type="hidden" name="editBuscar" value="true" />
+                    @RetornoOculto
+                </CamposOcultos>
+            </BuscadorProducto>
+        }
+        else
+        {
+            @if (lineaAEditar.Tipo == TipoLineaFactura.Producto && editProducto is not null)
+            {
+                <div class="mb-4 flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                    <p class="text-sm text-slate-700">Producto: <span class="font-semibold">@editProducto.Codigo@(string.IsNullOrWhiteSpace(editProducto.Nombre) ? "" : $" — {editProducto.Nombre}")</span>
+                        <span class="text-slate-400 text-xs">· Unidad base: @editProducto.UnidadMedidaCodigo</span></p>
+                    <a href="@BuildUrl(editLineaId: EditLineaId, editBuscar: true)" class="btn-press rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50">Cambiar producto</a>
+                </div>
+            }
+            <EditForm Model="UpdateInputLinea" FormName="update-linea" OnValidSubmit="UpdateLineaAsync" Enhance="true">
+                <DataAnnotationsValidator />
+                <input type="hidden" name="UpdateInputLinea.Xmin" value="@UpdateInputLinea!.Xmin" />
+                @CamposLinea(UpdateInputLinea, "UpdateInputLinea", lineaAEditar.Tipo, lineaAEditar)
+                <div class="mt-5 flex items-center gap-3">
+                    @if (!OpcionesFallidas(lineaAEditar.Tipo))
+                    {
+                        <button type="submit" class="btn-press rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-600 shadow-sm">Guardar cambios</button>
+                    }
+                    <a href="@BuildUrl(editLineaId: EditLineaId)" class="btn-press rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-sm hover:bg-slate-50">Limpiar campos</a>
+                    <a href="@UrlPropia" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">Cancelar</a>
+                </div>
+            </EditForm>
+        }
+    };
+
+    private async Task CreateLineaAsync()
+    {
+        if (borrador is null)
+        {
+            Show(loadError is null ? "warning" : "danger", BorradorNoCargado);
+            return;
+        }
+
+        if (EsPosteada)
+        {
+            // POST obsoleto sobre un borrador ya posteado (Review Focus 5): va a la API, que responde con su conflicto real (409).
+            var obsoleto = AddInput!.ToInput((TipoLineaFactura)AddInput.Tipo, AddProductoId, null);
+            await EjecutarAsync(() => FacturaApiClient.CreateLineaAsync(BorradorId, obsoleto), "linea_creada", "No fue posible agregar la línea.");
+            return;
+        }
+
+        if (!Abierta)
+        {
+            Show("warning", "El borrador está liberado: reábralo para agregar líneas.");
+            return;
+        }
+
+        if (OpcionesFallidas(AddTipo))
+        {
+            Show("danger", "No fue posible cargar las opciones de la línea; recargue la página.");
+            return;
+        }
+
+        if (AddTipo == TipoLineaFactura.Producto && addProducto is null)
+        {
+            Show("warning", "Seleccione primero un producto.");
+            return;
+        }
+
+        var input = AddInput!.ToInput(AddTipo, addProducto?.Id, addProducto?.UnidadMedidaBaseId);
+        await EjecutarAsync(() => FacturaApiClient.CreateLineaAsync(BorradorId, input), "linea_creada", "No fue posible agregar la línea.", tipo: (int)AddTipo);
+    }
+
+    private async Task UpdateLineaAsync()
+    {
+        if (borrador is null)
+        {
+            Show(loadError is null ? "warning" : "danger", BorradorNoCargado);
+            return;
+        }
+
+        if (EsPosteada && EditLineaId is { } lineaObsoleta)
+        {
+            // POST obsoleto sobre un borrador ya posteado (Review Focus 5): va a la API, que responde con su conflicto real (409).
+            var obsoleto = UpdateInputLinea!.ToInput((TipoLineaFactura)UpdateInputLinea.Tipo, lineaAEditar?.ProductoId, lineaAEditar?.UnidadMedidaId);
+            await EjecutarAsync(() => FacturaApiClient.UpdateLineaAsync(lineaObsoleta, obsoleto, UpdateInputLinea.Xmin), "linea_modificada", "No fue posible modificar la línea.");
+            return;
+        }
+
+        if (!Abierta)
+        {
+            Show("warning", EsPosteada ? "El borrador ya se posteó: es de solo lectura." : "El borrador está liberado: reábralo para modificar líneas.");
+            return;
+        }
+
+        if (!EditLineaId.HasValue)
+        {
+            Show("warning", "Seleccione primero una línea a modificar.");
+            return;
+        }
+
+        if (lineaAEditar is null)
+        {
+            Show("warning", "No se encontró la línea seleccionada. Puede haber sido eliminada por otro usuario.");
+            return;
+        }
+
+        if (OpcionesFallidas(lineaAEditar.Tipo))
+        {
+            Show("danger", "No fue posible cargar las opciones de la línea; recargue la página.");
+            return;
+        }
+
+        if (lineaAEditar.Tipo == TipoLineaFactura.Producto && (editProducto is null || editProducto.Id == Guid.Empty))
+        {
+            Show("warning", "Seleccione primero un producto.");
+            return;
+        }
+
+        var input = UpdateInputLinea!.ToInput(lineaAEditar.Tipo, editProducto?.Id, editProducto?.UnidadMedidaBaseId);
+        await EjecutarAsync(() => FacturaApiClient.UpdateLineaAsync(EditLineaId.Value, input, UpdateInputLinea.Xmin), "linea_modificada", "No fue posible modificar la línea.");
+    }
+
+    private async Task DeleteLineaAsync() =>
+        await EjecutarAsync(() => FacturaApiClient.DeleteLineaAsync(DeleteInputLinea!.Id), "linea_eliminada", "No fue posible eliminar la línea.");
+
+    private async Task LiberarAsync() =>
+        await EjecutarAsync(() => FacturaApiClient.LiberarAsync(BorradorId), "liberado", "No fue posible liberar el borrador.");
+
+    private async Task ReabrirAsync() =>
+        await EjecutarAsync(() => FacturaApiClient.ReabrirAsync(BorradorId), "reabierto", "No fue posible reabrir el borrador.");
+
+    private async Task GuardarCabeceraAsync()
+    {
+        if (borrador is null)
+        {
+            Show(loadError is null ? "warning" : "danger", BorradorNoCargado);
+            return;
+        }
+
+        if (MuestraFormCabecera && OpcionesCabeceraFallidas)
+        {
+            Show("danger", "No fue posible cargar los clientes o los almacenes; recargue la página.");
+            return;
+        }
+
+        // Sin permiso o con el borrador ya posteado/liberado el formulario está vacío en el árbol: el POST (forzado u obsoleto) va a
+        // la API igualmente y la página muestra su mensaje real (403/409/400; Review Focus 5).
+        var f = UpdateInput!;
+        // El vencimiento solo viaja si el usuario lo cambió: "null = conservar" deja que la API lo recalcule con la fecha de documento.
+        var vencimiento = f.FechaVencimiento == borrador.FechaVencimiento ? null : f.FechaVencimiento;
+        var input = new BorradorCabeceraInput(
+            f.SocioNegocioId ?? Guid.Empty, f.SocioNegocioFacturarAId, f.FechaRegistro, f.FechaDocumento, vencimiento, f.AlmacenId,
+            f.Descripcion?.Trim() ?? string.Empty, SerieRegistroId: f.SerieRegistroId);
+        await EjecutarAsync(() => FacturaApiClient.UpdateBorradorAsync(BorradorId, input, f.Xmin), "modificado", "No fue posible guardar la cabecera.");
+    }
+
+    private async Task EliminarBorradorAsync()
+    {
+        // R17: la navegación va FUERA del try (NavigateTo puede lanzar NavigationException y el catch se la tragaría).
+        string? destino = null;
+        try
+        {
+            var result = await FacturaApiClient.DeleteBorradorAsync(BorradorId);
+            if (result.Succeeded)
+            {
+                destino = RetornoLocal.ConParametro(Volver, "ok", "eliminado");
+            }
+            else
+            {
+                Show("warning", result.Message, result.Errors);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not delete borrador {Id}.", BorradorId);
+            Show("danger", "No fue posible eliminar el borrador.");
+        }
+
+        if (destino is not null)
+        {
+            Nav.NavigateTo(destino);
+        }
+    }
+
+    private async Task PostearAsync()
+    {
+        // R17: la navegación va FUERA del try.
+        string? destino = null;
+        try
+        {
+            var result = await FacturaApiClient.PostearAsync(BorradorId);
+            if (result.Succeeded)
+            {
+                var r = result.Valor!;
+                // El registro contable lo lee la factura del documento. El aviso de numeración (número de aviso alcanzado) lo muestra la
+                // factura solo si conserva la forma que genera el posteo (CalculoNumeroSerie.EsTextoAviso).
+                var aviso = r.AvisoNumeracion is { } textoAviso ? $"&aviso={Uri.EscapeDataString(textoAviso)}" : string.Empty;
+                destino = $"/facturas-venta/{Uri.EscapeDataString(r.Numero)}?ok=posteada{aviso}";
+            }
+            else
+            {
+                posteoErrores = result.Errors ?? [];
+                posteoError = result.Message;
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not postear borrador {Id}.", BorradorId);
+            posteoError = "No fue posible postear la factura.";
+        }
+
+        if (destino is not null)
+        {
+            Nav.NavigateTo(destino);
+        }
+    }
+
+    private async Task EjecutarAsync<T>(Func<Task<VentaOperationResult<T>>> operacion, string ok, string mensajeFallo, int? tipo = null)
+    {
+        // R17: el destino se calcula dentro del try y la navegación va DESPUÉS del try/catch.
+        string? destino = null;
+        try
+        {
+            var result = await operacion();
+            if (result.Succeeded)
+            {
+                destino = RetornoLocal.ConParametro(BuildUrl(tipo: tipo is { } t && t != 1 ? t : null), "ok", ok);
+            }
+            else
+            {
+                Show("warning", result.Message, result.Errors);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Borrador {Id}: {Mensaje}", BorradorId, mensajeFallo);
+            Show("danger", mensajeFallo);
+        }
+
+        if (destino is not null)
+        {
+            Nav.NavigateTo(destino);
+        }
+    }
+
+    private string BuildUrl(
+        int? tipo = null, Guid? addProductoId = null, string? addProductoQuery = null, Guid? editLineaId = null,
+        Guid? editProductoId = null, bool? editBuscar = null, Guid? deleteLineaId = null, bool? postear = null, bool? eliminar = null)
+    {
+        var parameters = new List<string>();
+        if (tipo is { } t) parameters.Add($"tipo={t}");
+        if (addProductoId.HasValue) parameters.Add($"addProductoId={addProductoId.Value}");
+        if (!string.IsNullOrWhiteSpace(addProductoQuery)) parameters.Add($"addProductoQuery={Uri.EscapeDataString(addProductoQuery)}");
+        if (editLineaId.HasValue) parameters.Add($"editLineaId={editLineaId.Value}");
+        if (editProductoId.HasValue) parameters.Add($"editProductoId={editProductoId.Value}");
+        if (editBuscar == true) parameters.Add("editBuscar=true");
+        if (deleteLineaId.HasValue) parameters.Add($"deleteLineaId={deleteLineaId.Value}");
+        if (postear == true) parameters.Add("postear=true");
+        if (eliminar == true) parameters.Add("eliminar=true");
+        // La vuelta (returnUrl, validada: solo rutas locales) acompaña a todas las URL de la página.
+        if (!string.IsNullOrWhiteSpace(ReturnUrl)) parameters.Add($"returnUrl={Uri.EscapeDataString(Volver)}");
+        return parameters.Count == 0 ? UrlBase : $"{UrlBase}?{string.Join("&", parameters)}";
+    }
+
+    /// <summary>returnUrl oculto en los formularios GET de la página (buscadores), para no perder la vuelta.</summary>
+    private RenderFragment RetornoOculto => __builder =>
+    {
+        if (!string.IsNullOrWhiteSpace(ReturnUrl))
+        {
+            <input type="hidden" name="returnUrl" value="@Volver" />
+        }
+    };
+
+    private static string Cantidad(decimal valor) => valor.ToString("0.######", CultureInfo.InvariantCulture);
+
+    private void Show(string type, string? text, IReadOnlyList<string>? errors = null)
+    {
+        messageType = type;
+        message = text;
+        errores = errors ?? [];
+    }
+
+    private static string? EmptyAsNull(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    public sealed class DeleteLineaForm
+    {
+        public Guid Id { get; set; }
+    }
+
+    public sealed class AccionForm
+    {
+    }
+}

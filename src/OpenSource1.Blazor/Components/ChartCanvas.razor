@@ -1,0 +1,24 @@
+@*
+Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
+
+All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
+*@
+@using System.Text.Json
+@using System.Text.Json.Serialization
+
+<div class="relative w-full" style="height:@Height">
+    <canvas id="@Id" data-chart="@Type"></canvas>
+</div>
+<script type="application/json" id="@(Id)-data">@((MarkupString)SerializedPayload)</script>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+    [Parameter] public string Type { get; set; } = "bar";
+    [Parameter, EditorRequired] public IReadOnlyList<string> Labels { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<ChartDataset> Datasets { get; set; } = [];
+    [Parameter] public string Height { get; set; } = "260px";
+
+    private static readonly JsonSerializerOptions SerializerOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    private string SerializedPayload => JsonSerializer.Serialize(new { labels = Labels, datasets = Datasets }, SerializerOptions);
+}

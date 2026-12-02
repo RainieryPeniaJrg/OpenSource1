@@ -1,0 +1,503 @@
+@*
+Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
+
+All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
+*@
+@page "/productos"
+@attribute [Authorize(Policy = ApplicationPolicies.CanConsult)]
+@using Microsoft.AspNetCore.Authorization
+@using OpenSource1.Application.Features.Productos.Dtos
+@using OpenSource1.Application.Security
+@using OpenSource1.Blazor.Services
+@using OpenSource1.Core.Common
+@inject IProductoApiClient ProductoApiClient
+@inject IAuthorizationService AuthorizationService
+@inject ILogger<Productos> Logger
+@inject NavigationManager Nav
+
+<PageTitle>Productos – AxionERP</PageTitle>
+
+<PageToolbar Titulo="Productos" Subtitulo="Listado principal con búsqueda, filtros y reportería." Migas="@migas" Permisos="@permisos"
+             NuevoHref="@RetornoLocal.ConRetorno("/productos/nuevo", UrlActual)"
+             SeleccionId="@SeleccionValida?.ToString()"
+             Crear="@AccionesProducto.Crear" Ver="@AccionesProducto.Ver" RetornoUrl="@UrlActual"
+             EditarUrl="@(id => RetornoLocal.ConRetorno($"/productos/{id}/editar", UrlActual))"
+             EliminarUrl="@(id => BuildListUrl(deleteId: Guid.Parse(id)))">
+        <a href="@BuildListUrl(view: "grid")" title="Vista cuadrícula" class="btn-press inline-flex items-center justify-center size-10 rounded-lg border shadow-sm @(IsListView ?"border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700/60" : "border-brand-200 bg-brand-50 text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-400")"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="size-5"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 8.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 8.25 20.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25A2.25 2.25 0 0 1 13.5 18v-2.25Z" /></svg></a>
+        <a href="@BuildListUrl(view: "list")" title="Vista lista" class="btn-press inline-flex items-center justify-center size-10 rounded-lg border shadow-sm @(IsListView ?"border-brand-200 bg-brand-50 text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-400" : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700/60")"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="size-5"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 6.75h12m-12 5.25h12m-12 5.25h12M3.75 6.75h.008v.008H3.75V6.75Zm0 5.25h.008v.008H3.75V12Zm0 5.25h.008v.008H3.75v-.008Z" /></svg></a>
+        <a href="@BuildListUrl(report: true)" class="btn-press inline-flex items-center gap-2 rounded-lg border border-brand-200 bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-700 shadow-sm hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-400 dark:hover:bg-brand-500/20"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="size-4"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 21V5.25A2.25 2.25 0 0 0 17.25 3H6.75A2.25 2.25 0 0 0 4.5 5.25V21m15 0h1.125a1.125 1.125 0 1 0 0-2.25H19.5M4.5 21H3.375a1.125 1.125 0 1 1 0-2.25H4.5m3-13.5h9m-9 4.5h9m-9 4.5h5.25" /></svg>Reporte</a>
+        <a href="/dashboard/productos" title="Panel con gráficos de productos" class="btn-press inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-sm hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700/60"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="size-4"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z" /></svg>Panel</a>
+        <a href="/reports/productos/raw.xlsx" title="Descarga todos los productos con todos los campos, sin filtros (para Power BI u otras herramientas)" class="btn-press inline-flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-4 py-2 text-sm font-semibold text-green-700 shadow-sm hover:bg-green-100 dark:border-green-500/30 dark:bg-green-500/10 dark:text-green-400 dark:hover:bg-green-500/20"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="size-4"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>Excel (datos crudos)</a>
+</PageToolbar>
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <div class="mb-6">@(messageType == "success" ? (RenderFragment)(@<ActionFeedback Type="success" Message="@message" />) : @<MessageBox Type="@messageType" Message="@message" />)</div>
+}
+
+<div class="mb-8 grid grid-cols-1 gap-6 items-start @GridColsClass">
+@if (ShowFactbox)
+{
+    var factProducto = productos.FirstOrDefault(x => x.Id == SeleccionValida!.Value);
+    <aside class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden sticky top-24 dark:border-slate-700 dark:bg-slate-800">
+        <div class="px-5 py-4 border-b border-slate-100 bg-slate-50 flex items-start justify-between gap-3 dark:border-slate-700/60 dark:bg-slate-900/40">
+            <div>
+                <h2 class="text-sm font-bold uppercase tracking-wide text-slate-800 dark:text-slate-200">Detalles</h2>
+                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Detalle visual del registro seleccionado.</p>
+            </div>
+            <a href="@BuildListUrl(sinSeleccion: true)" title="Cerrar detalles" class="btn-press inline-flex items-center justify-center size-7 rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700/60">✕</a>
+        </div>
+        <div class="p-5">
+            @if (factProducto is null)
+            {
+                <div class="flex h-48 items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-50 text-sm text-slate-400 dark:border-slate-600 dark:bg-slate-900/40 dark:text-slate-500">Sin registro</div>
+            }
+            else
+            {
+                @if (!string.IsNullOrWhiteSpace(factProducto.ImagePath))
+                {
+                    <img src="@factProducto.ImagePath" alt="Imagen del producto" class="h-48 w-full rounded-2xl object-cover border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-900/40" />
+                }
+                else
+                {
+                    <div class="flex h-48 items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-50 text-sm text-slate-400 dark:border-slate-600 dark:bg-slate-900/40 dark:text-slate-500">Sin imagen</div>
+                }
+                <div class="mt-4 space-y-3 text-sm">
+                    <div><p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">General</p><p class="mt-1 font-semibold text-slate-800 dark:text-slate-200">@factProducto.Nombre</p></div>
+                    <div><p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Código</p><p class="mt-1 text-slate-700 dark:text-slate-300">@factProducto.Codigo</p></div>
+                    <div><p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Precio de venta</p><p class="mt-1 text-slate-700 dark:text-slate-300">@factProducto.PrecioVenta.ToString("N2")</p></div>
+                    <div><p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Existencia</p><p class="mt-1 text-slate-700 dark:text-slate-300">@ProductoEtiquetas.Existencia(factProducto.Existencia, factProducto.UnidadMedidaBaseDecimales)</p></div>
+                    <div><p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Categoría</p><p class="mt-1 text-slate-700 dark:text-slate-300">@factProducto.CategoriaNombre (@factProducto.CategoriaCodigo)</p></div>
+                    <div><p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Unidad de medida base</p><p class="mt-1 text-slate-700 dark:text-slate-300">@factProducto.UnidadMedidaNombre (@factProducto.UnidadMedidaCodigo)</p></div>
+                    <div><p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Bloqueo</p><p class="mt-1 text-slate-700 dark:text-slate-300">@ProductoEtiquetas.Bloqueo(factProducto.Bloqueado)</p></div>
+                </div>
+            }
+        </div>
+    </aside>
+}
+
+@* Sin overflow-hidden (R15): el menú ⋯ de TarjetaAcciones se abre hacia arriba y no debe recortarse. *@
+<div class="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+    <form method="get" action="/productos" data-enhance class="border-b border-slate-100 p-4 sm:p-6 dark:border-slate-700/60">
+        <input type="hidden" name="showFilters" value="@(ShowFilters ? "true" : "false")" />
+        <input type="hidden" name="view" value="@(View ?? "grid")" />
+        @if (EstadoExistencia is not null)
+        {
+            <input type="hidden" name="estado" value="@EstadoExistencia" />
+        }
+        <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div class="relative flex-1 max-w-2xl">
+                <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400 dark:text-slate-500">🔎</span>
+                <input aria-label="Buscar por nombre" type="text" name="nombre" value="@SearchNombre" placeholder="Buscar por nombre del producto" class="block w-full rounded-xl border border-slate-300 bg-slate-50 py-3 pl-10 pr-4 text-sm text-slate-800 shadow-sm focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-600/20 dark:border-slate-600 dark:bg-slate-900/40 dark:text-slate-200" />
+            </div>
+            <div class="flex items-center gap-3">
+                <button type="submit" title="Buscar" class="btn-press inline-flex items-center justify-center size-11 rounded-lg bg-brand-600 text-white shadow-sm hover:bg-brand-700"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="size-4"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35m0 0A7.95 7.95 0 1 0 5.4 5.4a7.95 7.95 0 0 0 11.25 11.25Z" /></svg></button>
+                <a href="@BuildListUrl(showFilters: !ShowFilters)" title="@(ShowFilters ? "Ocultar filtros" : "Filtros")" class="btn-press inline-flex items-center justify-center size-11 rounded-lg border shadow-sm @(ShowFilters ?"border-brand-200 bg-brand-50 text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-400" : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700/60")"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="size-4"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4.5h18M6.75 12h10.5m-7.5 7.5h4.5" /></svg></a>
+                <a href="/productos" title="Limpiar" class="inline-flex items-center justify-center size-11 rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700/60"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="size-4"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg></a>
+            </div>
+        </div>
+    </form>
+
+    <div class="flex items-center justify-between gap-3 px-6 py-4 border-b border-slate-100 bg-slate-50/70 dark:border-slate-700/60 dark:bg-slate-900/40">
+        <div>
+            <h2 class="text-sm font-bold text-slate-800 dark:text-slate-200">Listado de productos</h2>
+            <p class="text-xs text-slate-500 mt-0.5 dark:text-slate-400">@totalProductos resultado(s) encontrados · página @Pagina de @Math.Max(totalPaginas, 1).</p>
+            @if (EstadoExistencia is not null)
+            {
+                <p class="mt-2 inline-flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50 px-3 py-0.5 text-xs font-semibold text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-400" data-testid="filtro-existencia">
+                    @(EstadoExistencia == "without" ? "Sin existencia" : "Con existencia")
+                    <a href="@BuildListUrl(sinEstado: true)" title="Quitar filtro de existencia" class="hover:text-brand-900 dark:hover:text-brand-200">✕</a>
+                </p>
+            }
+        </div>
+    </div>
+
+    @if (productos.Count == 0)
+    {
+        <div class="px-6 py-14 text-center text-slate-400 dark:text-slate-500"><p class="font-semibold text-slate-500 dark:text-slate-400">No encontramos productos con esos criterios.</p></div>
+    }
+    else
+    {
+        <form id="productos-report-form" method="post" action="/reports/productos/selected" class="@(IsListView ?"block" : "flex flex-col gap-4 p-4 sm:p-6")">
+            <AntiforgeryToken />
+            @if (IsListView)
+            {
+                <div class="overflow-x-auto p-4 sm:p-6">
+                    <table class="min-w-full divide-y divide-slate-100 text-sm dark:divide-slate-700/60">
+                        <thead class="bg-slate-50 dark:bg-slate-900/40">
+                            <tr>
+                                <th scope="col" class="px-4 py-3 text-left"><span class="sr-only">Seleccionar</span></th>
+                                <th scope="col" class="px-4 py-3 text-left"><span class="sr-only">Incluir en reporte</span></th>
+                                <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Código</th>
+                                <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Nombre</th>
+                                <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Precio de venta</th>
+                                <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Existencia</th>
+                                <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Categoría</th>
+                                <th scope="col" class="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-50 bg-white dark:divide-slate-700/40 dark:bg-slate-800">
+                            @foreach (var producto in productos)
+                            {
+                                var marcada = producto.Id == SeleccionValida;
+                                <tr @key="producto.Id" class="@SeleccionFila.ClaseFila @(marcada ? SeleccionFila.ClaseFilaSeleccionada : null)">
+                                    <td class="px-4 py-3"><SeleccionFila Href="@BuildListUrl(sel: producto.Id)" Seleccionada="@marcada" Etiqueta="@producto.Codigo" /></td>
+                                    <td class="px-4 py-3"><input type="checkbox" name="SelectedIds" value="@producto.Id" checked="@marcada" onchange="@EntityFabOnChange" aria-label="@($"Incluir {producto.Codigo} en el reporte")" class="size-4 rounded border-slate-300 text-brand-600 focus:ring-brand-600 dark:border-slate-600" /></td>
+                                    <td class="px-4 py-3 font-semibold text-slate-800 dark:text-slate-200">@producto.Codigo</td>
+                                    <td class="px-4 py-3 text-slate-700 dark:text-slate-300">@producto.Nombre</td>
+                                    <td class="px-4 py-3 text-slate-700 dark:text-slate-300">@producto.PrecioVenta.ToString("N2")</td>
+                                    <td class="px-4 py-3 text-slate-700 dark:text-slate-300">@ProductoEtiquetas.Existencia(producto.Existencia, producto.UnidadMedidaBaseDecimales)</td>
+                                    <td class="px-4 py-3 text-slate-700 dark:text-slate-300">@producto.CategoriaNombre</td>
+                                    <td class="px-4 py-3 text-right">
+                                        <div class="flex items-center justify-end gap-2">
+                                            <a href="/productos/@producto.Id" class="btn-press inline-flex items-center justify-center size-9 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700/60" title="Ver ficha">👁</a>
+                                            @if (CanModify)
+                                            {
+                                                <a href="@RetornoLocal.ConRetorno($"/productos/{producto.Id}/editar", UrlActual)" class="btn-press inline-flex items-center justify-center size-9 rounded-lg border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100" title="Editar ficha">✎</a>
+                                            }
+                                            @if (CanDelete)
+                                            {
+                                                <a href="@BuildListUrl(deleteId: producto.Id)" class="btn-press inline-flex items-center justify-center size-9 rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100" title="Eliminar desde listado">🗑</a>
+                                            }
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                @foreach (var producto in productos)
+                {
+                    @* Sin overflow-hidden (R15): el menú ⋯ de las acciones se abre hacia arriba. *@
+                    <article @key="producto.Id" class="rounded-2xl border shadow-sm hover:shadow-md hover:border-brand-200 transition-all duration-200 dark:bg-slate-800 @(producto.Id == SeleccionValida ? "border-brand-300 bg-brand-50/40 dark:border-brand-500/40" : "border-slate-200 bg-white dark:border-slate-700")">
+                        <div class="flex flex-col gap-4 p-5 sm:flex-row sm:items-start lg:p-6">
+                            <div class="min-w-0 sm:w-52 sm:shrink-0">
+                                <p class="text-xs font-bold uppercase tracking-wide text-slate-400 mb-1 dark:text-slate-500">General</p>
+                                <h3 class="text-lg font-extrabold text-slate-900 truncate dark:text-slate-100" title="@producto.Nombre">@producto.Nombre</h3>
+                                <p class="mt-1 text-sm text-slate-500 truncate dark:text-slate-400">Código: <span class="font-semibold text-slate-700 dark:text-slate-300">@producto.Codigo</span></p>
+                            </div>
+                            <div class="grid min-w-0 flex-1 grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+                                <div class="min-w-0 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5 dark:border-slate-700/60 dark:bg-slate-900/40"><p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Precio de venta</p><p class="mt-1 truncate text-slate-700 dark:text-slate-300">@producto.PrecioVenta.ToString("N2")</p></div>
+                                <div class="min-w-0 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5 dark:border-slate-700/60 dark:bg-slate-900/40"><p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Existencia</p><p class="mt-1 truncate text-slate-700 dark:text-slate-300">@ProductoEtiquetas.Existencia(producto.Existencia, producto.UnidadMedidaBaseDecimales)</p></div>
+                                <div class="min-w-0 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5 dark:border-slate-700/60 dark:bg-slate-900/40"><p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Categoría</p><p class="mt-1 truncate text-slate-700 dark:text-slate-300" title="@producto.CategoriaNombre">@producto.CategoriaNombre</p></div>
+                            </div>
+                            <div class="flex shrink-0 items-center gap-2">
+                                <label class="inline-flex items-center justify-center size-9 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700/60" title="Seleccionar"><input type="checkbox" name="SelectedIds" value="@producto.Id" checked="@(producto.Id == SeleccionValida)" onchange="@EntityFabOnChange" class="size-4 rounded border-slate-300 text-brand-600 focus:ring-brand-600 dark:border-slate-600" /></label>
+                                @TarjetaAccionesDe(producto)
+                            </div>
+                        </div>
+                        <div class="rounded-b-2xl border-t border-slate-100 px-6 py-3 bg-slate-50/60 flex items-center justify-between gap-3 dark:border-slate-700/60 dark:bg-slate-900/40"><p class="text-xs text-slate-400 dark:text-slate-500">Actualizado: @(producto.UpdatedAtUtc?.ToLocalTime().ToString("g") ?? producto.CreatedAtUtc.ToLocalTime().ToString("g"))</p><a href="/productos/@producto.Id" class="text-sm font-semibold text-brand-600 hover:text-brand-700">Abrir ficha</a></div>
+                    </article>
+                }
+            }
+        </form>
+
+        @if (totalPaginas > 1)
+        {
+            <div class="flex items-center justify-between gap-3 border-t border-slate-100 px-6 py-4 dark:border-slate-700/60">
+                <p class="text-xs text-slate-500 dark:text-slate-400">Página @Pagina de @totalPaginas</p>
+                <div class="flex items-center gap-2">
+                    @if (Pagina > 1)
+                    {
+                        <a href="@BuildListUrl(pagina: Pagina - 1)" class="btn-press rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700/60">« Anterior</a>
+                    }
+                    @if (Pagina < totalPaginas)
+                    {
+                        <a href="@BuildListUrl(pagina: Pagina + 1)" class="btn-press rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700/60">Siguiente »</a>
+                    }
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@if (ShowFilters)
+{
+    <aside class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden sticky top-24 dark:border-slate-700 dark:bg-slate-800">
+        <form method="get" action="/productos" data-enhance class="p-5 space-y-4">
+            <input type="hidden" name="showFilters" value="true" />
+            <input type="hidden" name="view" value="@(View ?? "grid")" />
+            <input type="hidden" name="filters" value="@string.Join(",", ActiveFilterFields)" />
+            @if (EstadoExistencia is not null && !ActiveFilterFields.Contains("estado"))
+            {
+                <input type="hidden" name="estado" value="@EstadoExistencia" />
+            }
+            <div>
+                <h2 class="text-sm font-bold text-slate-800 uppercase tracking-wide dark:text-slate-200">Filtros</h2>
+                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Agregue campos a la lista y combine valores con <code>*</code> (comodín), <code>||</code> (o) y <code>&amp;&amp;</code> (y).</p>
+            </div>
+            <div>
+                <label for="ax-productos-filter-1" class="block text-sm font-semibold text-slate-700 mb-1.5 dark:text-slate-300">Nombre</label>
+                <input id="ax-productos-filter-1" type="text" name="nombre" value="@SearchNombre" placeholder="ej: mesa, *mesa*, mesa||silla" class="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200" />
+            </div>
+            @foreach (var field in ActiveFilterFields)
+            {
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300">@FieldLabel(field)</label>
+                        <a href="@BuildListUrl(activeFiltersOverride: ActiveFilterFields.Where(f => f != field).ToList())" title="Quitar campo" class="text-xs font-semibold text-red-600 hover:text-red-700">✕ quitar</a>
+                    </div>
+                    @if (field == "estado")
+                    {
+                        @SelectorEstado()
+                    }
+                    else
+                    {
+                        <input aria-label="@FieldLabel(field)" type="text" name="@field" value="@GetFieldValue(field)" placeholder="ej: valor, *valor*, a||b, a&&b" class="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200" />
+                    }
+                </div>
+            }
+            @if (AvailableFields.Count > 0)
+            {
+                <div>
+                    <label for="ax-productos-filter-2" class="block text-sm font-semibold text-slate-700 mb-1.5 dark:text-slate-300">Agregar campo</label>
+                    <select id="ax-productos-filter-2" name="addField" onchange="this.form.requestSubmit()" class="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200">
+                        <option value="">-- Seleccionar campo --</option>
+                        @foreach (var field in AvailableFields)
+                        {
+                            <option value="@field.Key">@field.Label</option>
+                        }
+                    </select>
+                </div>
+            }
+            <div class="flex items-center gap-3 pt-2">
+                <button type="submit" class="btn-press rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-700">Aplicar</button>
+                <a href="@BuildListUrl(activeFiltersOverride: [])" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700/60">Limpiar todo</a>
+            </div>
+        </form>
+    </aside>
+}
+</div>
+
+<div id="producto-detail-fab" data-base-url="@BuildListUrl(sinSeleccion: true)" data-auto-nav="@(ShowFactbox ? "true" : "false")" class="hidden fixed left-4 top-1/2 z-40 -translate-y-1/2 lg:left-72">
+    <a id="producto-detail-fab-link" href="#" class="btn-press flex items-center gap-2 rounded-full bg-brand-600 pl-4 pr-5 py-3 text-sm font-semibold text-white shadow-xl hover:bg-brand-700">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="size-5"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" /></svg>
+        Ver detalles
+    </a>
+</div>
+
+@if (ShowReport)
+{
+    <ConfirmDialog Title="Generar reporte de productos" Message="@($"Se incluirán los {productos.Count} producto(s) que coincidan con los filtros de abajo.")" Variant="success" CancelHref="@BuildListUrl(report: false)">
+        <div class="rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-700 dark:bg-slate-900/40">
+            <h3 class="text-xs font-bold uppercase tracking-wide text-slate-500 mb-1 dark:text-slate-400">Filtrar datos del reporte</h3>
+            <p class="text-xs text-slate-400 mb-3 dark:text-slate-500">Combine valores con <code>*</code> (comodín), <code>||</code> (o) y <code>&amp;&amp;</code> (y).</p>
+            <form method="get" action="/productos" data-enhance class="space-y-3">
+                <input type="hidden" name="view" value="@(View ?? "grid")" />
+                <input type="hidden" name="report" value="true" />
+                <input type="hidden" name="filters" value="@string.Join(",", ActiveFilterFields)" />
+                @if (EstadoExistencia is not null && !ActiveFilterFields.Contains("estado"))
+                {
+                    <input type="hidden" name="estado" value="@EstadoExistencia" />
+                }
+                <div><label for="ax-productos-filter-3" class="block text-xs font-semibold text-slate-700 mb-1 dark:text-slate-300">Nombre</label><input id="ax-productos-filter-3" type="text" name="nombre" value="@SearchNombre" placeholder="ej: mesa, *mesa*, mesa||silla" class="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200" /></div>
+                @foreach (var field in ActiveFilterFields)
+                {
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">@FieldLabel(field)</label>
+                            <a href="@BuildListUrl(report: true, activeFiltersOverride: ActiveFilterFields.Where(f => f != field).ToList())" title="Quitar campo" class="text-xs font-semibold text-red-600 hover:text-red-700">✕ quitar</a>
+                        </div>
+                        @if (field == "estado")
+                        {
+                            @SelectorEstado()
+                        }
+                        else
+                        {
+                            <input aria-label="@FieldLabel(field)" type="text" name="@field" value="@GetFieldValue(field)" placeholder="ej: valor, *valor*, a||b, a&&b" class="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200" />
+                        }
+                    </div>
+                }
+                @if (AvailableFields.Count > 0)
+                {
+                    <div>
+                        <label for="ax-productos-filter-4" class="block text-xs font-semibold text-slate-700 mb-1 dark:text-slate-300">Agregar campo</label>
+                        <select id="ax-productos-filter-4" name="addField" onchange="this.form.requestSubmit()" class="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200">
+                            <option value="">-- Seleccionar campo --</option>
+                            @foreach (var field in AvailableFields)
+                            {
+                                <option value="@field.Key">@field.Label</option>
+                            }
+                        </select>
+                    </div>
+                }
+                <div class="flex items-center gap-2 pt-1"><button type="submit" class="btn-press rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-brand-700">Aplicar filtros</button><a href="@BuildListUrl(report: true, activeFiltersOverride: [])" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700/60">Limpiar</a></div>
+            </form>
+        </div>
+        <form method="post" action="/reports/productos/selected" class="mt-4">
+            <AntiforgeryToken />
+            @foreach (var producto in productos)
+            {
+                <input type="hidden" name="SelectedIds" value="@producto.Id" />
+            }
+            <label for="ax-productos-filter-5" class="block text-sm font-semibold text-slate-700 mb-1.5 dark:text-slate-300">Existencia</label>
+            <select id="ax-productos-filter-5" name="StockState" class="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200">
+                <option value="all">Todos</option>
+                <option value="with">Con existencia</option>
+                <option value="without">Sin existencia</option>
+            </select>
+            <div class="mt-4 flex items-center gap-3">
+                <button type="submit" class="btn-press rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">Generar PDF</button>
+                <button type="submit" formaction="/reports/productos/selected.xlsx" class="btn-press rounded-lg border border-green-200 bg-green-50 px-4 py-2 text-sm font-semibold text-green-700 hover:bg-green-100">Exportar Excel</button>
+                <a href="@BuildListUrl(report: false)" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700/60">Cancelar</a>
+            </div>
+        </form>
+    </ConfirmDialog>
+}
+
+@if (DeleteId.HasValue && CanDelete)
+{
+    var item = productos.FirstOrDefault(c => c.Id == DeleteId.Value);
+    <ConfirmDialog Title="Confirmar eliminación" Message="Esta acción eliminará el producto seleccionado y no se puede deshacer." Variant="danger" CancelHref="@UrlActual"><p class="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-semibold text-red-900">@((item is null) ? "Producto seleccionado" : item.Nombre)</p>@if (!string.IsNullOrWhiteSpace(modalError)){<div class="mt-4"><MessageBox Type="warning" Message="@modalError" /></div>}<EditForm Model="DeleteInput" FormName="delete-producto-list" OnValidSubmit="DeleteAsync" class="mt-4" Enhance="true"><button type="submit" class="btn-press rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700">Sí, eliminar</button><a href="@UrlActual" class="btn-press ml-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700/60">Cancelar</a></EditForm></ConfirmDialog>
+}
+else
+{
+    @* Diálogo oculto (sin CanDelete o sin deleteId): EditForm vacío con el MISMO FormName para que un POST obsoleto o
+       forzado llegue al handler y reciba el mensaje real de la API (arriba, en el aviso de la página). *@
+    <EditForm Model="DeleteInput" FormName="delete-producto-list" OnValidSubmit="DeleteAsync"></EditForm>
+}
+
+@code {
+    private static readonly (string Key, string Label)[] FilterableFields =
+    [
+        ("codigo", "Código"),
+        ("categoriaCodigo", "Código de categoría"),
+        ("categoriaNombre", "Nombre de categoría"),
+        ("unidadMedidaCodigo", "Código de unidad"),
+        ("unidadMedidaNombre", "Nombre de unidad"),
+        ("precioVenta", "Precio de venta"),
+        ("existencia", "Existencia"),
+        ("estado", "Estado de existencia"),
+    ];
+
+    [SupplyParameterFromQuery(Name = "nombre")] private string? SearchNombre { get; set; }
+    [SupplyParameterFromQuery(Name = "codigo")] private string? SearchCodigo { get; set; }
+    [SupplyParameterFromQuery(Name = "categoriaCodigo")] private string? SearchCategoriaCodigo { get; set; }
+    [SupplyParameterFromQuery(Name = "categoriaNombre")] private string? SearchCategoriaNombre { get; set; }
+    [SupplyParameterFromQuery(Name = "unidadMedidaCodigo")] private string? SearchUnidadMedidaCodigo { get; set; }
+    [SupplyParameterFromQuery(Name = "unidadMedidaNombre")] private string? SearchUnidadMedidaNombre { get; set; }
+    [SupplyParameterFromQuery(Name = "precioVenta")] private string? SearchPrecioVenta { get; set; }
+    [SupplyParameterFromQuery(Name = "existencia")] private string? SearchExistencia { get; set; }
+    // Estado de existencia (KPI "Sin existencia" del inicio y del grupo, y campo "Estado de existencia" del panel de filtros):
+    // solo "with" o "without" (ProductoSearchFilter.StockState); cualquier otro valor se ignora. Un único ?estado=, con o sin campo activo.
+    [SupplyParameterFromQuery(Name = "estado")] private string? SearchEstado { get; set; }
+    private string? EstadoExistencia => SearchEstado is "with" or "without" ? SearchEstado : null;
+    [SupplyParameterFromQuery(Name = "filters")] private string? FiltersRaw { get; set; }
+    [SupplyParameterFromQuery(Name = "addField")] private string? AddField { get; set; }
+    [SupplyParameterFromQuery(Name = "view")] private string? View { get; set; }
+    [SupplyParameterFromQuery(Name = "showFilters")] private bool ShowFilters { get; set; }
+    [SupplyParameterFromQuery(Name = "report")] private bool ShowReport { get; set; }
+    // Selección de la barra (Fix-Features B2c): ?sel= sustituye a ?focusId=; la ficha lateral "Detalles" se muestra con ella.
+    // Tolerante (ola final Fix-Features): un ?sel= ilegible se ignora como selección vacía; con Guid? el binder lanzaría.
+    [SupplyParameterFromQuery(Name = "sel")] private string? SelTexto { get; set; }
+    private Guid? Sel => InventarioVistasOpciones.ParseGuid(SelTexto);
+    // Solo para redirigir la ruta antigua ?editId= a /productos/{id}/editar.
+    [SupplyParameterFromQuery(Name = "editId")] private Guid? EditId { get; set; }
+    // Solo para mapear la ruta antigua ?focusId= (marcadores anteriores a B2c) a ?sel=.
+    [SupplyParameterFromQuery(Name = "focusId")] private Guid? FocusId { get; set; }
+    [SupplyParameterFromQuery(Name = "deleteId")] private Guid? DeleteId { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "pagina")] private int Pagina { get; set; } = 1;
+    [SupplyParameterFromForm(FormName = "delete-producto-list")] private DeleteConfirmForm? DeleteInput { get; set; }
+    private IReadOnlyList<ProductoResponse> productos = [];
+    private long totalProductos;
+    private int totalPaginas;
+    private List<string> ActiveFilterFields = [];
+    private string? message; private string messageType = "info"; private string? modalError; private bool IsListView => string.Equals(View, "list", StringComparison.OrdinalIgnoreCase); private bool ShowFactbox => SeleccionValida.HasValue; [CascadingParameter] private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
+    private PermisosPagina? permisos;
+    private bool CanModify => permisos?.CanModify == true;
+    private bool CanDelete => permisos?.CanDelete == true;
+    private static readonly IReadOnlyList<Miga> migas = [new("Productos", "/modulos/productos"), new("Productos")];
+    // Selección obsoleta (Review Focus 4): un ?sel= que no está en la página cargada no cuenta como selección.
+    private Guid? SeleccionValida => Sel is { } s && productos.Any(p => p.Id == s) ? s : null;
+    // Única URL de vuelta del listado (filtros, estado, página, vista y selección; nunca ok/deleteId/editId).
+    // Tampoco lleva el diálogo de reporte ni el panel de filtros abiertos: volver de editar no debe reabrirlos.
+    private string UrlActual => RetornoLocal.SinTransitorios(BuildListUrl(report: false, showFilters: false));
+    private const string EntityFabOnChange = "(function(cb){var fab=document.getElementById('producto-detail-fab');var link=document.getElementById('producto-detail-fab-link');if(!fab||!link)return;if(cb.checked){fab.dataset.lastId=cb.value;}else if(fab.dataset.lastId===cb.value){var form=cb.closest('form');var sc=form?form.querySelector('input[name=SelectedIds]:checked'):null;fab.dataset.lastId=sc?sc.value:'';}var base_=fab.getAttribute('data-base-url');var sep=base_.indexOf('?')===-1?'?':'&';var href=fab.dataset.lastId?(base_+sep+'sel='+fab.dataset.lastId):base_;link.setAttribute('href',href);if(fab.getAttribute('data-auto-nav')==='true'){window.location.href=href;return;}if(fab.dataset.lastId){fab.classList.remove('hidden');}else{fab.classList.add('hidden');}})(this)";
+    private string GridColsClass => (ShowFactbox, ShowFilters) switch { (true, true) => "xl:grid-cols-[280px_minmax(0,1fr)_320px]", (true, false) => "xl:grid-cols-[280px_minmax(0,1fr)]", (false, true) => "xl:grid-cols-[minmax(0,1fr)_320px]", (false, false) => "xl:grid-cols-1" };
+    private List<(string Key, string Label)> AvailableFields => [.. FilterableFields.Where(f => !ActiveFilterFields.Contains(f.Key))];
+    private static string FieldLabel(string key) => FilterableFields.FirstOrDefault(f => f.Key == key).Label ?? key;
+    protected override async Task OnInitializedAsync()
+    {
+        DeleteInput ??= new();
+        ActiveFilterFields = ParseActiveFields(FiltersRaw);
+        if (EditId is { } editId)
+        {
+            // Ruta antigua ?editId=: la modificación vive en /productos/{id}/editar (UrlActual no lleva editId: sin bucle).
+            Nav.NavigateTo(RetornoLocal.ConRetorno($"/productos/{editId}/editar", UrlActual), replace: true);
+            return;
+        }
+        if (FocusId is { } focusId && Sel is null)
+        {
+            // Ruta antigua ?focusId=: la selección es ?sel= (BuildListUrl no emite focusId); el aviso ok= se conserva.
+            var destino = BuildListUrl(sel: focusId);
+            Nav.NavigateTo(Ok is null ? destino : RetornoLocal.ConParametro(destino, "ok", Ok), replace: true);
+            return;
+        }
+        if (!string.IsNullOrWhiteSpace(AddField) && FilterableFields.Any(f => f.Key == AddField) && !ActiveFilterFields.Contains(AddField))
+        {
+            Nav.NavigateTo(BuildListUrl(activeFiltersOverride: [.. ActiveFilterFields, AddField]), replace: true);
+            return;
+        }
+        permisos = await PermisosPagina.CargarAsync(AuthorizationService, AuthenticationStateTask);
+        await LoadAsync();
+        if(Ok is not null){(messageType, message)=Ok switch {"created"=>("success","Producto creado satisfactoriamente."),"updated"=>("success","Producto modificado satisfactoriamente."),"deleted"=>("success","Producto eliminado satisfactoriamente."),"report-select-required"=>("warning","Seleccione al menos un producto para generar el reporte."),"report-no-data"=>("warning","No hay datos para generar el reporte solicitado."),_ =>("info",null)};}
+    }
+    private async Task LoadAsync(){if (Pagina < 1) Pagina = 1; try{var pagina=await ProductoApiClient.ListAsync(new ProductoSearchFilter(GetActiveValue("codigo", SearchCodigo), EmptyAsNull(SearchNombre), GetActiveValue("categoriaCodigo", SearchCategoriaCodigo), GetActiveValue("categoriaNombre", SearchCategoriaNombre), GetActiveValue("unidadMedidaCodigo", SearchUnidadMedidaCodigo), GetActiveValue("unidadMedidaNombre", SearchUnidadMedidaNombre), GetActiveValue("precioVenta", SearchPrecioVenta), GetActiveValue("existencia", SearchExistencia), EstadoExistencia), new PageRequest(Pagina, PageRequest.TamanoPorDefecto)); productos=pagina.Items; totalProductos=pagina.Total; totalPaginas=pagina.TotalPaginas;} catch(Exception ex){Logger.LogWarning(ex,"Could not load productos from API."); message="No fue posible cargar los productos."; messageType="danger";}}
+    private async Task DeleteAsync(){if(!DeleteId.HasValue){modalError="No se pudo identificar el producto. Intente de nuevo."; return;} var result=await ProductoApiClient.DeleteAsync(DeleteId.Value); if(result.Succeeded) Nav.NavigateTo(RetornoLocal.ConParametro(UrlActual, "ok", "deleted")); else if (CanDelete) modalError=result.Message; else { messageType="warning"; message=result.Message; }}
+    // Acciones de cada tarjeta (vista Tarjetas): Ficha y Editar visibles; en el menú ⋯ las de Crear/Ver del producto (C2) y Eliminar.
+    private RenderFragment TarjetaAccionesDe(ProductoResponse p) => __builder =>
+    {
+        <TarjetaAcciones Id="@p.Id.ToString()" Permisos="@permisos" RetornoUrl="@UrlActual"
+                         Rapidas="@([new AccionPagina("Ficha", IconosModulo.Cubo, id => $"/productos/{id}"),
+                                    new AccionPagina("Editar", IconosModulo.Lista, id => RetornoLocal.ConRetorno($"/productos/{id}/editar", UrlActual), ApplicationPolicies.CanModify)])"
+                         Resto="@([.. AccionesProducto.Crear, .. AccionesProducto.VerDesdeFicha,
+                                  new AccionPagina("Eliminar", IconosModulo.Lista, id => BuildListUrl(deleteId: Guid.Parse(id!)), ApplicationPolicies.CanDelete)])" />
+    };
+    // Campo "Estado de existencia" del panel de filtros y del reporte: el mismo ?estado= que los KPI (with/without).
+    private RenderFragment SelectorEstado() => __builder =>
+    {
+        <select name="estado" class="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200">
+            <option value="" selected="@(EstadoExistencia is null)">Todos</option>
+            <option value="with" selected="@(EstadoExistencia == "with")">Con existencia</option>
+            <option value="without" selected="@(EstadoExistencia == "without")">Sin existencia</option>
+        </select>
+    };
+    private string? GetActiveValue(string key, string? value) => ActiveFilterFields.Contains(key) ? EmptyAsNull(value) : null;
+    private string? GetFieldValue(string key) => key switch { "codigo" => SearchCodigo, "categoriaCodigo" => SearchCategoriaCodigo, "categoriaNombre" => SearchCategoriaNombre, "unidadMedidaCodigo" => SearchUnidadMedidaCodigo, "unidadMedidaNombre" => SearchUnidadMedidaNombre, "precioVenta" => SearchPrecioVenta, "existencia" => SearchExistencia, "estado" => EstadoExistencia, _ => null };
+    private static List<string> ParseActiveFields(string? raw) => string.IsNullOrWhiteSpace(raw) ? [] : [.. raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(f => FilterableFields.Any(field => field.Key == f)).Distinct()];
+    // Conserva filtros, estado, vista, página y la selección (por defecto el Sel actual; sinSeleccion la quita). Nunca emite ok ni editId.
+    private string BuildListUrl(Guid? deleteId=null, bool? showFilters=null, string? view=null, bool? report=null, Guid? sel=null, IReadOnlyList<string>? activeFiltersOverride=null, int? pagina=null, bool sinEstado=false, bool sinSeleccion=false)
+    {
+        var activeFields = activeFiltersOverride ?? ActiveFilterFields;
+        var parameters=new List<string>();
+        AddParameter(parameters,"nombre",SearchNombre);
+        // Quitar el campo "Estado de existencia" del panel (o "Limpiar todo" con ese campo activo) también quita el estado; con el
+        // estado llegado de un KPI sin el campo activo, "Limpiar todo" lo conserva y se quita con la ✕ de su chip.
+        var quitaEstado = sinEstado || (ActiveFilterFields.Contains("estado") && !activeFields.Contains("estado"));
+        if (!quitaEstado) AddParameter(parameters,"estado",EstadoExistencia);
+        if (activeFields.Contains("codigo")) AddParameter(parameters,"codigo",SearchCodigo);
+        if (activeFields.Contains("categoriaCodigo")) AddParameter(parameters,"categoriaCodigo",SearchCategoriaCodigo);
+        if (activeFields.Contains("categoriaNombre")) AddParameter(parameters,"categoriaNombre",SearchCategoriaNombre);
+        if (activeFields.Contains("unidadMedidaCodigo")) AddParameter(parameters,"unidadMedidaCodigo",SearchUnidadMedidaCodigo);
+        if (activeFields.Contains("unidadMedidaNombre")) AddParameter(parameters,"unidadMedidaNombre",SearchUnidadMedidaNombre);
+        if (activeFields.Contains("precioVenta")) AddParameter(parameters,"precioVenta",SearchPrecioVenta);
+        if (activeFields.Contains("existencia")) AddParameter(parameters,"existencia",SearchExistencia);
+        if (activeFields.Count > 0) parameters.Add($"filters={Uri.EscapeDataString(string.Join(",", activeFields))}");
+        AddParameter(parameters,"view", view ?? View);
+        if(showFilters ?? ShowFilters) parameters.Add("showFilters=true");
+        if(report ?? ShowReport) parameters.Add("report=true");
+        var selEfectiva = sinSeleccion ? null : sel ?? Sel;
+        if(selEfectiva.HasValue) AddParameter(parameters,"sel",selEfectiva.Value.ToString());
+        if(deleteId.HasValue) AddParameter(parameters,"deleteId",deleteId.Value.ToString());
+        var paginaEfectiva = pagina ?? Pagina;
+        if (paginaEfectiva > 1) parameters.Add($"pagina={paginaEfectiva}");
+        return parameters.Count==0 ? "/productos" : $"/productos?{string.Join("&",parameters)}";
+    }
+    private static void AddParameter(List<string> parameters,string key,string? value){if(!string.IsNullOrWhiteSpace(value)) parameters.Add($"{key}={Uri.EscapeDataString(value)}");}
+    private static string? EmptyAsNull(string? value)=>string.IsNullOrWhiteSpace(value)?null:value;
+    private sealed class DeleteConfirmForm{}
+}

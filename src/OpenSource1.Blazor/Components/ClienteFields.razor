@@ -1,0 +1,174 @@
+@*
+Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
+
+All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
+*@
+<div class="space-y-4">
+    @if (EsEdicion && !string.IsNullOrWhiteSpace(Codigo))
+    {
+        @* El código lo asigna el sistema: solo se muestra, no es un campo del formulario. *@
+        <div>
+            <p class="block text-sm font-semibold text-slate-700 mb-1.5">Código</p>
+            <p class="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-600" data-testid="cliente-codigo">@Codigo</p>
+            <p class="mt-1 text-xs text-slate-400">Lo asigna el sistema y no se puede modificar.</p>
+        </div>
+    }
+    <div>
+        <label class="block text-sm font-semibold text-slate-700 mb-1.5" for="@($"{Prefix}_Tipo")">Tipo de socio <span class="text-red-500">*</span></label>
+        <select id="@($"{Prefix}_Tipo")" name="@($"{Prefix}.Tipo")" class="@InputCss">
+            @foreach (var tipo in SocioNegocioEtiquetas.Tipos)
+            {
+                <option value="@((short)tipo)" selected="@(tipo == Model.Tipo)">@SocioNegocioEtiquetas.Tipo(tipo)</option>
+            }
+        </select>
+        <ValidationMessage For="() => Model.Tipo" />
+    </div>
+    <div>
+        <label for="@($"{Prefix}_NombreComercial")" class="block text-sm font-semibold text-slate-700 mb-1.5">Nombre comercial <span class="text-red-500">*</span></label>
+        <input id="@($"{Prefix}_NombreComercial")" type="text" name="@($"{Prefix}.NombreComercial")" value="@Model.NombreComercial" placeholder="Nombre comercial del cliente" class="block w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20" />
+        <ValidationMessage For="() => Model.NombreComercial" />
+    </div>
+    <div>
+        <label class="block text-sm font-semibold text-slate-700 mb-1.5" for="@($"{Prefix}_RazonSocial")">Razón social</label>
+        <input id="@($"{Prefix}_RazonSocial")" type="text" name="@($"{Prefix}.RazonSocial")" value="@Model.RazonSocial" maxlength="200" placeholder="Nombre legal (opcional)" class="@InputCss" />
+        <ValidationMessage For="() => Model.RazonSocial" />
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+            <label class="block text-sm font-semibold text-slate-700 mb-1.5" for="@($"{Prefix}_TipoDocumentoFiscal")">Tipo de documento fiscal</label>
+            <select id="@($"{Prefix}_TipoDocumentoFiscal")" name="@($"{Prefix}.TipoDocumentoFiscal")" class="@InputCss">
+                @foreach (var tipoDoc in SocioNegocioEtiquetas.TiposDocumento)
+                {
+                    <option value="@((short)tipoDoc)" selected="@(tipoDoc == Model.TipoDocumentoFiscal)">@SocioNegocioEtiquetas.TipoDocumento(tipoDoc)</option>
+                }
+            </select>
+            <ValidationMessage For="() => Model.TipoDocumentoFiscal" />
+        </div>
+        <div>
+            <label class="block text-sm font-semibold text-slate-700 mb-1.5" for="@($"{Prefix}_NumeroDocumentoFiscal")">Número de documento fiscal</label>
+            <input id="@($"{Prefix}_NumeroDocumentoFiscal")" type="text" name="@($"{Prefix}.NumeroDocumentoFiscal")" value="@Model.NumeroDocumentoFiscal" maxlength="20" placeholder="Obligatorio salvo «Sin documento»" class="@InputCss" />
+            <ValidationMessage For="() => Model.NumeroDocumentoFiscal" />
+        </div>
+    </div>
+    <div>
+        <label for="@($"{Prefix}_Email")" class="block text-sm font-semibold text-slate-700 mb-1.5">Email</label>
+        <input id="@($"{Prefix}_Email")" type="email" name="@($"{Prefix}.Email")" value="@Model.Email" placeholder="cliente@dominio.com" class="block w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20" />
+        <ValidationMessage For="() => Model.Email" />
+    </div>
+    <div>
+        <label for="@($"{Prefix}_Telefono")" class="block text-sm font-semibold text-slate-700 mb-1.5">Teléfono</label>
+        <input id="@($"{Prefix}_Telefono")" type="text" name="@($"{Prefix}.Telefono")" value="@Model.Telefono" placeholder="Teléfono opcional" class="block w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20" />
+        <ValidationMessage For="() => Model.Telefono" />
+    </div>
+    <div>
+        <label for="@($"{Prefix}_DireccionLinea1")" class="block text-sm font-semibold text-slate-700 mb-1.5">Dirección — línea 1</label>
+        <input id="@($"{Prefix}_DireccionLinea1")" type="text" name="@($"{Prefix}.DireccionLinea1")" value="@Model.DireccionLinea1" placeholder="Calle, número, sector" class="block w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20" />
+        <ValidationMessage For="() => Model.DireccionLinea1" />
+    </div>
+    <div>
+        <label for="@($"{Prefix}_DireccionLinea2")" class="block text-sm font-semibold text-slate-700 mb-1.5">Dirección — línea 2</label>
+        <input id="@($"{Prefix}_DireccionLinea2")" type="text" name="@($"{Prefix}.DireccionLinea2")" value="@Model.DireccionLinea2" placeholder="Referencia, apartamento, edificio (opcional)" class="block w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20" />
+        <ValidationMessage For="() => Model.DireccionLinea2" />
+    </div>
+    <div>
+        <label class="block text-sm font-semibold text-slate-700 mb-1.5" for="@($"{Prefix}_Ciudad")">Ciudad</label>
+        <input id="@($"{Prefix}_Ciudad")" type="text" name="@($"{Prefix}.Ciudad")" value="@Model.Ciudad" maxlength="100" placeholder="Ciudad (opcional)" class="@InputCss" />
+        <ValidationMessage For="() => Model.Ciudad" />
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+            <label for="@($"{Prefix}_Sector")" class="block text-sm font-semibold text-slate-700 mb-1.5">Sector</label>
+            <input id="@($"{Prefix}_Sector")" type="text" name="@($"{Prefix}.Sector")" value="@Model.Sector" placeholder="ej: Retail, Salud, Construcción" class="block w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20" />
+            <ValidationMessage For="() => Model.Sector" />
+        </div>
+        <div>
+            <label for="@($"{Prefix}_PaisCodigo")" class="block text-sm font-semibold text-slate-700 mb-1.5">País</label>
+            <select id="@($"{Prefix}_PaisCodigo")" name="@($"{Prefix}.PaisCodigo")" class="block w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20">
+                <option value="">-- Sin especificar --</option>
+                @foreach (var pais in OpenSource1.Core.ValueObjects.Pais.Catalogo)
+                {
+                    <option value="@pais.Codigo" selected="@(pais.Codigo == Model.PaisCodigo)">@pais.Nombre</option>
+                }
+            </select>
+        </div>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+            <label class="block text-sm font-semibold text-slate-700 mb-1.5" for="@($"{Prefix}_TerminoPagoId")">Término de pago</label>
+            <select id="@($"{Prefix}_TerminoPagoId")" name="@($"{Prefix}.TerminoPagoId")" class="@InputCss">
+                <option value="" selected="@(Model.TerminoPagoId is null)">— Sin término —</option>
+                @* El término vigente se ofrece SIEMPRE, aunque no esté en Terminos (listado caído, vacío o término
+                   borrado): sin esto el <select> solo tendría "Sin término" y guardar lo borraría en silencio. *@
+                @if (Model.TerminoPagoId is { } actualId && Terminos.All(t => t.Id != actualId))
+                {
+                    <option value="@actualId" selected="selected">@(TerminoActualId == actualId && !string.IsNullOrWhiteSpace(TerminoActualNombre) ? TerminoActualNombre : $"Término no disponible ({actualId})")</option>
+                }
+                @foreach (var termino in Terminos)
+                {
+                    <option value="@termino.Id" selected="@(termino.Id == Model.TerminoPagoId)">@termino.Codigo — @termino.Descripcion</option>
+                }
+            </select>
+            <ValidationMessage For="() => Model.TerminoPagoId" />
+        </div>
+        <div>
+            <label class="block text-sm font-semibold text-slate-700 mb-1.5" for="@($"{Prefix}_LimiteCreditoTexto")">Límite de crédito</label>
+            <input id="@($"{Prefix}_LimiteCreditoTexto")" type="text" inputmode="decimal" name="@($"{Prefix}.LimiteCreditoTexto")" value="@Model.LimiteCreditoTexto" placeholder="0.00" class="@InputCss" />
+            <p class="mt-1 text-xs text-slate-400">Punto o coma decimal, sin separador de miles (ej. 1500.50).</p>
+            <ValidationMessage For="() => Model.LimiteCreditoTexto" />
+        </div>
+    </div>
+    <div>
+        <label class="block text-sm font-semibold text-slate-700 mb-1.5" for="@($"{Prefix}_Bloqueado")">Bloqueo</label>
+        <select id="@($"{Prefix}_Bloqueado")" name="@($"{Prefix}.Bloqueado")" class="@InputCss">
+            @foreach (var bloqueo in SocioNegocioEtiquetas.Bloqueos)
+            {
+                <option value="@((short)bloqueo)" selected="@(bloqueo == Model.Bloqueado)">@SocioNegocioEtiquetas.Bloqueo(bloqueo)</option>
+            }
+        </select>
+        <ValidationMessage For="() => Model.Bloqueado" />
+    </div>
+    <fieldset class="rounded-xl border border-slate-200 p-4">
+        <legend class="px-1 text-xs font-bold uppercase tracking-wide text-slate-500">Clasificación contable</legend>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <SelectorGrupoContable Etiqueta="Grupo de negocio" Id="@($"{Prefix}_GrupoNegocioId")" Name="@($"{Prefix}.GrupoNegocioId")"
+                                   Opciones="@Grupos.Negocio" Valor="@Model.GrupoNegocioId" RotuloVigente="@GrupoNegocioVigente" TextoVacio="@TextoVacioGrupo" Deshabilitado="@Grupos.CargaFallida" />
+            <SelectorGrupoContable Etiqueta="Grupo de IVA" Id="@($"{Prefix}_GrupoIvaNegocioId")" Name="@($"{Prefix}.GrupoIvaNegocioId")"
+                                   Opciones="@Grupos.IvaNegocio" Valor="@Model.GrupoIvaNegocioId" RotuloVigente="@GrupoIvaNegocioVigente" TextoVacio="@TextoVacioGrupo" Deshabilitado="@Grupos.CargaFallida" />
+            <SelectorGrupoContable Etiqueta="Grupo contable de cliente" Id="@($"{Prefix}_GrupoClienteContableId")" Name="@($"{Prefix}.GrupoClienteContableId")"
+                                   Opciones="@Grupos.ClienteContable" Valor="@Model.GrupoClienteContableId" RotuloVigente="@GrupoClienteContableVigente" TextoVacio="@TextoVacioGrupo" Deshabilitado="@Grupos.CargaFallida" />
+        </div>
+        @if (EsEdicion)
+        {
+            <p class="mt-2 text-xs text-slate-400">Un grupo asignado se puede cambiar por otro, no quitar.</p>
+        }
+    </fieldset>
+</div>
+
+@code {
+    private const string InputCss = "block w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20";
+
+    [Parameter, EditorRequired] public ClienteEditorForm Model { get; set; } = default!;
+    [Parameter, EditorRequired] public string Prefix { get; set; } = default!;
+
+    /// <summary>Solo en la edición: código asignado por el sistema (solo lectura).</summary>
+    [Parameter] public bool EsEdicion { get; set; }
+    [Parameter] public string? Codigo { get; set; }
+
+    /// <summary>Términos de pago elegibles (todas las páginas de la API). Vacío si no cargaron.</summary>
+    [Parameter] public IReadOnlyList<OpenSource1.Application.Features.TerminosPago.Dtos.TerminoPagoResponse> Terminos { get; set; } = [];
+
+    /// <summary>Término guardado del socio y su nombre (de GetById), para rotular su opción si no viene en <see cref="Terminos"/>.</summary>
+    [Parameter] public Guid? TerminoActualId { get; set; }
+    [Parameter] public string? TerminoActualNombre { get; set; }
+
+    /// <summary>Grupos contables elegibles (Task 5.3). Si no cargaron, los selectores se deshabilitan (se conserva el valor).</summary>
+    // Alta: vacío = la API asigna la semilla por defecto. Edición: solo aparece si el registro no tiene grupo (null = conservar).
+    private string TextoVacioGrupo => EsEdicion ? "— Sin asignar —" : "— Por defecto —";
+
+    [Parameter] public GruposSocioOpciones Grupos { get; set; } = GruposSocioOpciones.SinCargar;
+
+    /// <summary>Código de los grupos guardados (del propio socio), para rotular su opción si no viene en <see cref="Grupos"/>.</summary>
+    [Parameter] public string? GrupoNegocioVigente { get; set; }
+    [Parameter] public string? GrupoIvaNegocioVigente { get; set; }
+    [Parameter] public string? GrupoClienteContableVigente { get; set; }
+}

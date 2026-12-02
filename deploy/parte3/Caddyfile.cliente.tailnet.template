@@ -1,0 +1,48 @@
+# Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
+# 
+# All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
+{
+    admin off
+    auto_https off
+    servers {
+        trusted_proxies static 127.0.0.1/32
+        trusted_proxies_strict
+    }
+}
+(proxy_headers) {
+    header_up -Forwarded
+    header_up -X-Forwarded-Host
+    header_up -X-Forwarded-Prefix
+    header_up -X-Original-*
+    header_up -Tailscale-User-Login
+    header_up -Tailscale-User-Name
+    header_up Host {http.request.hostport}
+    header_up X-Forwarded-Proto https
+    header_up X-Forwarded-For {client_ip}
+}
+http://:18080 {
+    bind 127.0.0.1
+    @allowed expression `{http.request.hostport} == "@WEB_AUTHORITY@" && {http.request.header.X-Forwarded-Proto} == "https"`
+    handle @allowed {
+        @cliente path /cliente /cliente/*
+        handle @cliente {
+            @CLIENTE_ROUTE@
+        }
+        handle {
+            reverse_proxy web:8080 {
+                import proxy_headers
+            }
+        }
+    }
+    respond 400
+}
+http://:18081 {
+    bind 127.0.0.1
+    @allowed expression `{http.request.hostport} == "@API_AUTHORITY@" && {http.request.header.X-Forwarded-Proto} == "https"`
+    handle @allowed {
+        reverse_proxy api:8080 {
+            import proxy_headers
+        }
+    }
+    respond 400
+}

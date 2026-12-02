@@ -1,0 +1,56 @@
+bin/
+obj/
+.vs/
+.vscode/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Build output
+Debug/
+Release/
+x64/
+x86/
+
+# ASP.NET Core
+appsettings.Local.json
+secrets.json
+.env
+appsettings.json
+src/OpenSource1.Api/appsettings.json
+src/OpenSource1.Api/appsettings.Development.json
+
+# Local opencode tooling
+.opencode/
+opencode.json
+
+# Logs
+*.log
+
+# Temporary office document locks
+.~lock.*#
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Subidas locales de la UI (imágenes de clientes/productos/perfil): LocalFileStorageService escribe SOLO en
+# <raíz de contenido de Blazor>/storage/uploads (Program.cs las sirve como /uploads). Anclado: no afecta a otras carpetas "uploads".
+/src/OpenSource1.Blazor/storage/
+
+# Maquetas del compañero visual de brainstorming
+.superpowers/brainstorm/
+.local/
+
+# Generated Python bytecode; campaign source and receipts remain explicit artifacts.
+__pycache__/
+/src/OpenSource1.Blazor/node_modules/
+
+# Private installer/recovery material is not release source.
+.env.*
+/backups/
+*.dump
+*.backup
+**/appsettings.Production.json
+

@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 2,
+  "releaseId": "p3c-81180c750b5915b5",
+  "sourceManifestSha256": "81180c750b5915b54c7446c878269bbd1bd4683c5c8c91ac7b5260e59d4ab22d",
+  "platform": "linux/amd64",
+  "images": {
+    "api": {
+      "repository": "ghcr.io/rainierypeniajrg/axionerp-api",
+      "registryDigest": null,
+      "localImageId": "sha256:6f508965c36ea387600d7c9317bf1feb7070d8106e21561b96d4cddacb9e831c",
+      "effectiveReference": "sha256:6f508965c36ea387600d7c9317bf1feb7070d8106e21561b96d4cddacb9e831c"
+    },
+    "web": {
+      "repository": "ghcr.io/rainierypeniajrg/axionerp-blazor",
+      "registryDigest": null,
+      "localImageId": "sha256:0d6ae978ac939f707deb4df1f328084633c812ec1b16c243a821e15ffcc60231",
+      "effectiveReference": "sha256:0d6ae978ac939f707deb4df1f328084633c812ec1b16c243a821e15ffcc60231"
+    },
+    "worker": {
+      "repository": "ghcr.io/rainierypeniajrg/axionerp-worker",
+      "registryDigest": null,
+      "localImageId": "sha256:71709039c17ed8e952bcdd75f5065148beff9911c7305da9ef1797a1f3eaf057",
+      "effectiveReference": "sha256:71709039c17ed8e952bcdd75f5065148beff9911c7305da9ef1797a1f3eaf057"
+    },
+    "bootstrap": {
+      "repository": "ghcr.io/rainierypeniajrg/axionerp-bootstrap",
+      "registryDigest": null,
+      "localImageId": "sha256:0d93046c77df282092d96b82a4fce1dd974321c0ff4121af33554caeb1fdd9f6",
+      "effectiveReference": "sha256:0d93046c77df282092d96b82a4fce1dd974321c0ff4121af33554caeb1fdd9f6"
+    },
+    "gateway": {
+      "repository": "ghcr.io/rainierypeniajrg/axionerp-gateway",
+      "registryDigest": null,
+      "localImageId": "sha256:0ed492b446b63d5c80a8dd7469dc8e40145ac51652425e32d7a127b6cc6b19b3",
+      "effectiveReference": "sha256:0ed492b446b63d5c80a8dd7469dc8e40145ac51652425e32d7a127b6cc6b19b3"
+    },
+    "cliente": {
+      "repository": "ghcr.io/rainierypeniajrg/axionerp-cliente",
+      "registryDigest": null,
+      "localImageId": "sha256:8592188257316abaf9dc700ce1a046600dd3bc72bd98c474ec6d51ce3151d34e",
+      "effectiveReference": "sha256:8592188257316abaf9dc700ce1a046600dd3bc72bd98c474ec6d51ce3151d34e"
+    }
+  }
+}

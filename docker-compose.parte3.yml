@@ -1,0 +1,147 @@
+# Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
+# 
+# All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
+# Image-only distribution; explicit build, never a registry fallback.
+x-app: &app
+  restart: unless-stopped
+  read_only: true
+  user: "${AXION_UID}:${AXION_GID}"
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 384m
+  cpus: 0.5
+  pids_limit: 128
+  tmpfs: ["/tmp:size=64m", "/app/logs:size=16m,mode=1777"]
+  networks: [backend]
+  labels:
+    axion.parte3.owner: ${AXION_INSTANCE}
+  environment:
+    ASPNETCORE_ENVIRONMENT: ${AXION_ENVIRONMENT}
+    DOTNET_ENVIRONMENT: ${AXION_ENVIRONMENT}
+    ASPNETCORE_HTTP_PORTS: "8080"
+    DOTNET_PROCESSOR_COUNT: "1"
+    DOTNET_GCHeapHardLimit: "0x10000000"
+services:
+  postgres:
+    image: postgres:17@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
+    restart: unless-stopped
+    mem_limit: 384m
+    cpus: 0.6
+    pids_limit: 128
+    shm_size: 64m
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      POSTGRES_USER: axion_owner
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/db-password
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ${AXION_PRIVATE}/db-password:/run/secrets/db-password:ro
+    networks: [backend]
+    labels:
+      axion.parte3.owner: ${AXION_INSTANCE}
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U axion_owner -d postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  bootstrap:
+    <<: *app
+    image: ${AXION_BOOTSTRAP_IMAGE}
+    restart: "no"
+    profiles: [admin]
+    mem_limit: 768m
+    cpus: 1
+    environment:
+      DOTNET_ENVIRONMENT: Production
+      DOTNET_PROCESSOR_COUNT: "1"
+      DOTNET_GCHeapHardLimit: "0x24000000"
+    volumes:
+      - ${AXION_PRIVATE}/bootstrap.json:/app/appsettings.Production.json:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+    command: [verify, "${AXION_PROFILE}"]
+  api:
+    <<: *app
+    image: ${AXION_API_IMAGE}
+    ports: ["127.0.0.1:${AXION_API_PORT}:8080"]
+    volumes:
+      - ${AXION_PRIVATE}/api.json:/app/appsettings.${AXION_ENVIRONMENT}.json:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080; printf \"GET /health/ready HTTP/1.0\\r\\nHost: api:8080\\r\\n\\r\\n\" >&3; read -r line <&3; [[ $$line == *\" 200 \"* ]]'"]
+      interval: 10s
+      timeout: 8s
+      retries: 15
+  web:
+    <<: *app
+    image: ${AXION_WEB_IMAGE}
+    mem_limit: 512m
+    ports: ["127.0.0.1:${AXION_WEB_PORT}:8080"]
+    volumes:
+      - ${AXION_PRIVATE}/web.json:/app/appsettings.${AXION_ENVIRONMENT}.json:ro
+      - ${AXION_STORAGE}:/app/storage
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080'"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+  rabbitmq:
+    image: rabbitmq:4.3.7-management@sha256:8e913a7748f808be4ce117c3df11817935775bcd83934d4de92441a7e93e9899
+    hostname: axion-broker
+    user: "${AXION_UID}:${AXION_GID}"
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    cpus: 0.5
+    pids_limit: 128
+    environment:
+      RABBITMQ_NODENAME: rabbit@axion-broker
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: +S 1:1 +A 4
+    volumes:
+      - ${AXION_BROKER}:/var/lib/rabbitmq
+      - ${AXION_PRIVATE}/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - ${AXION_PRIVATE}/definitions.json:/etc/rabbitmq/definitions.json:ro
+    networks: [backend]
+    labels:
+      axion.parte3.owner: ${AXION_INSTANCE}
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, ping]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+  relay:
+    <<: *app
+    image: ${AXION_WORKER_IMAGE}
+    mem_limit: 256m
+    volumes:
+      - ${AXION_PRIVATE}/relay.json:/app/appsettings.Production.json:ro
+    depends_on:
+      rabbitmq: {condition: service_healthy}
+      api: {condition: service_healthy}
+  consumer:
+    <<: *app
+    image: ${AXION_WORKER_IMAGE}
+    mem_limit: 256m
+    volumes:
+      - ${AXION_PRIVATE}/consumer.json:/app/appsettings.Production.json:ro
+    depends_on:
+      rabbitmq: {condition: service_healthy}
+      api: {condition: service_healthy}
+volumes:
+  postgres:
+    labels:
+      axion.parte3.owner: ${AXION_INSTANCE}
+networks:
+  backend:
+    name: ${AXION_PROJECT}-backend
+    internal: true
+    ipam:
+      config: [{subnet: "${AXION_SUBNET}"}]
+    labels:
+      axion.parte3.owner: ${AXION_INSTANCE}

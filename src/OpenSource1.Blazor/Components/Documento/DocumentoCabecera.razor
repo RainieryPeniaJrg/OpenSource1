@@ -1,0 +1,41 @@
+@*
+Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
+
+All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
+*@
+@* Cabecera de un documento en solo lectura (factura/nota posteadas y borradores Posteada; spec no-series, Parte 4). *@
+<div class="rounded-2xl border border-slate-200 bg-white shadow-sm mb-6 px-6 py-5" data-testid="documento-cabecera">
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 text-sm">
+        @foreach (var c in Campos)
+        {
+            <div class="@(c.Ancho ? "sm:col-span-2 lg:col-span-4" : null)">
+                <p class="text-xs font-bold uppercase tracking-wide text-slate-400">@c.Etiqueta</p>
+                @if (c.Contenido is not null)
+                {
+                    <div class="mt-1">@c.Contenido</div>
+                }
+                else
+                {
+                    <p class="mt-1 text-slate-700">
+                        @if (c.Href is not null)
+                        {
+                            <a class="hover:underline" href="@c.Href">@c.Valor</a>
+                        }
+                        else
+                        {
+                            @c.Valor
+                        }
+                    </p>
+                }
+                @if (!string.IsNullOrWhiteSpace(c.Detalle))
+                {
+                    <p class="text-xs text-slate-400">@c.Detalle</p>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<CampoDocumento> Campos { get; set; } = [];
+}

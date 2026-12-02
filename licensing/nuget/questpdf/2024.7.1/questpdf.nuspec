@@ -1,0 +1,47 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2012/06/nuspec.xsd">
+  <metadata>
+    <id>QuestPDF</id>
+    <version>2024.7.1</version>
+    <authors>MarcinZiabek</authors>
+    <requireLicenseAcceptance>true</requireLicenseAcceptance>
+    <license type="file">PackageLicense.md</license>
+    <licenseUrl>https://aka.ms/deprecateLicenseUrl</licenseUrl>
+    <icon>Logo.png</icon>
+    <readme>PackageReadme.md</readme>
+    <projectUrl>https://www.questpdf.com/</projectUrl>
+    <iconUrl>https://www.questpdf.com/images/package-logo.png</iconUrl>
+    <description>QuestPDF is an open-source, modern and battle-tested library that can help you with generating PDF documents by offering friendly, discoverable and predictable C# fluent API. Easily generate PDF reports, invoices, exports, etc.</description>
+    <releaseNotes>Version 2024.7.0
+
+New Features:
+- Implemented TextStyle support for OpenType font features such as ligatures, kerning, and more.
+- Introduced support for MultiColumn layouts, offering more flexible content arrangement.
+
+Layout Issue Debugging Experience:
+- Improved the layout debugging feature by providing more detailed information on the reasons behind the SpacePlan.Wrap operation.
+- Enhanced visualization for elements that were not drawn or measured on a faulty page.
+- For the Row element, added detailed layout debugging information, including type and size for each item.
+
+Optimizations:
+- Improved paragraph cache utilization for TextBlock elements within repeating content, such as page footers/headers and decorations before/after content.
+
+Fixes and Enhancements:
+- Updated predefined page sizes to use integer values for better consistency with other software.
+- Fixed an issue where the Dynamic SVG element might scale its content incorrectly when using certain size units.
+- Fixed incorrect spacing in TextBlock elements containing only injected layout elements and no text.
+
+
+Version 2024.7.1
+- Fixed: the ShowOnce element does not work as intended
+- Updated native assets.</releaseNotes>
+    <copyright>Marcin Ziąbek, QuestPDF contributors</copyright>
+    <tags>PDF C# dotnet csharp .NET PDF library PDF document PDF generation PDF creation PDF report PDF invoice PDF export windows linux mac azure aws open-source open source free adobe file SVG HTML XPS</tags>
+    <repository type="git" url="https://github.com/QuestPDF/library.git" commit="446c656c9cd2692c5fca0c3e613470288758e729" />
+    <dependencies>
+      <group targetFramework="net6.0" />
+      <group targetFramework="net8.0" />
+      <group targetFramework=".NETStandard2.0" />
+    </dependencies>
+  </metadata>
+</package>

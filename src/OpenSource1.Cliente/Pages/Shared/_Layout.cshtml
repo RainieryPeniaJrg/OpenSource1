@@ -1,0 +1,38 @@
+@*
+Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
+
+All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
+*@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] · AxionERP Consulta</title>
+    <link rel="stylesheet" href="~/cliente.css" asp-append-version="true" />
+    <script src="~/cliente.js" asp-append-version="true" defer></script>
+</head>
+<body>
+    <a class="skip" href="#contenido">Saltar al contenido</a>
+    <header class="masthead">
+        <a class="brand" asp-page="/Index">AxionERP <span>Consulta</span></a>
+        <nav aria-label="Navegación principal">
+            <a asp-page="/Index">Catálogo</a>
+            <button type="button" id="theme-toggle" aria-label="Cambiar tema" hidden>Tema</button>
+            @if(User.Identity?.IsAuthenticated==true)
+            {
+                <form method="post" asp-page="/Salir"><button type="submit">Salir del cliente</button></form>
+            }
+        </nav>
+    </header>
+    <main id="contenido" tabindex="-1">
+        @if (User.Identity?.IsAuthenticated == true && User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value is { Length: > 0 } subject)
+        {
+            var pseudonym = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("AxionERP.Consulta:subject:v1:" + subject)))[..16];
+            <p>Sesión de consulta: <span data-cliente-subject>@pseudonym</span></p>
+        }
+        @RenderBody()
+    </main>
+    <footer>AxionERP Consulta · Información de productos. No permite ventas ni administración.</footer>
+</body>
+</html>

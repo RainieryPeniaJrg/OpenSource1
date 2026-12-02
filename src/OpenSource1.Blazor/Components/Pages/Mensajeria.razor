@@ -1,0 +1,108 @@
+@*
+Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
+
+All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
+*@
+@page "/integraciones/mensajeria"
+@attribute [Authorize(Roles = ApplicationRoles.Administrator + "," + ApplicationRoles.Supervisor)]
+@using OpenSource1.Application.Integration.Queries
+@using OpenSource1.Blazor.Components.Integracion
+@using OpenSource1.Blazor.Services
+@inject IntegracionApiClient Api
+@inject NavigationManager Nav
+
+<PageTitle>Mensajería – AxionERP</PageTitle>
+<section class="space-y-6" aria-labelledby="mensajeria-title">
+    <header>
+        <p class="text-xs font-semibold uppercase tracking-widest text-brand-600">Integraciones</p>
+        <h1 id="mensajeria-title" class="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100">Mensajería de ventas</h1>
+        <p class="mt-2 max-w-3xl text-sm text-slate-600 dark:text-slate-300">La venta queda guardada aunque la notificación esté pendiente. Esta pantalla muestra el estado persistido de cada evento; no modifica facturas, inventario ni cuentas por cobrar.</p>
+    </header>
+    @if (!string.IsNullOrEmpty(error)) { <MessageBox Type="danger" Message="@error" /> }
+    @if (Ok == 1) { <MessageBox Type="success" Message="Reintento solicitado. Se conservará el mismo evento y el consumidor evitará duplicar el efecto." /> }
+    <form method="get" action="/integraciones/mensajeria" data-enhance class="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900 sm:grid-cols-2 lg:grid-cols-4">
+        <div><label for="eventId" class="block text-sm font-medium">Evento</label><input id="eventId" name="eventId" value="@EventId" class="@InputCss" placeholder="Identificador del evento" /></div>
+        <div><label for="ventaId" class="block text-sm font-medium">Venta</label><input id="ventaId" name="ventaId" value="@VentaId" class="@InputCss" placeholder="Identificador de la venta" /></div>
+        <div><label for="estado" class="block text-sm font-medium">Estado</label><select id="estado" name="estado" class="@InputCss">
+            <option value="">Todos</option>
+            @foreach (var state in States) { <option value="@state.Key" selected="@(Estado == state.Key)">@state.Value</option> }
+        </select></div>
+        <div class="flex items-end gap-3"><button type="submit" class="btn-press rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white">Filtrar</button><a href="/integraciones/mensajeria" class="text-sm underline">Limpiar</a></div>
+    </form>
+    @if (data is not null)
+    {
+        <section class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900" aria-label="Eventos de venta">
+            <div class="border-b border-slate-200 px-5 py-4 text-sm dark:border-slate-700">@data.Total eventos encontrados · página @data.Page</div>
+            @if (data.Items.Count == 0)
+            {
+                <div class="p-8"><h2 class="font-semibold">No hay eventos con estos filtros</h2><p class="mt-2 text-sm text-slate-500 dark:text-slate-300">Las ventas confirmadas generan eventos automáticamente. Limpie los filtros o registre una venta para ver su estado.</p></div>
+            }
+            else
+            {
+                <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Tabla de mensajería desplazable">
+                    <table class="min-w-full text-left text-sm"><caption class="sr-only">Eventos, factura, estado, intentos y fecha UTC</caption>
+                    <thead class="bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-300"><tr><th scope="col" class="px-5 py-3">Factura / evento</th><th scope="col" class="px-5 py-3">Estado</th><th scope="col" class="px-5 py-3">Intentos</th><th scope="col" class="px-5 py-3">Fecha UTC</th><th scope="col" class="px-5 py-3">Operación</th></tr></thead>
+                    <tbody>
+                    @foreach (var row in data.Items)
+                    {
+                        <tr class="border-t border-slate-100 dark:border-slate-800">
+                            <td class="px-5 py-4"><span class="font-semibold">@row.FacturaId</span><code class="mt-1 block text-xs">@row.EventId</code><span class="mt-1 block text-xs text-slate-500">Venta @row.VentaId</span></td>
+                            <td class="px-5 py-4"><EstadoIntegracion Estado="@row.Estado" /></td>
+                            <td class="px-5 py-4 tabular-nums">@row.Attempts <span class="block text-xs text-slate-500">@row.ReplayCount reintentos manuales</span></td>
+                            <td class="whitespace-nowrap px-5 py-4 tabular-nums">@row.OccurredAtUtc.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td class="px-5 py-4"><AuthorizeView Roles="@ApplicationRoles.Administrator"><a href="@ReplayUrl(row.EventId)" class="font-medium text-brand-600 underline">Solicitar reintento</a></AuthorizeView></td>
+                        </tr>
+                    }
+                    </tbody></table>
+                </div>
+            }
+            <nav aria-label="Paginación de mensajería" class="flex items-center justify-between border-t border-slate-200 px-5 py-4 dark:border-slate-700">
+                @if (data.Page > 1) { <a href="@PageUrl(data.Page - 1)" class="text-sm underline">Anterior</a> } else { <span></span> }
+                @if ((long)data.Page * data.PageSize < data.Total) { <a href="@PageUrl(data.Page + 1)" class="text-sm underline">Siguiente</a> }
+            </nav>
+        </section>
+    }
+    @if (Replay is not null)
+    {
+        <AuthorizeView Roles="@ApplicationRoles.Administrator">
+            <section class="rounded-xl border border-amber-300 p-5" aria-labelledby="replay-title">
+                <h2 id="replay-title" class="font-semibold">Confirmar reintento</h2>
+                <p class="mt-2 text-sm">Evento @Replay. Se solicitará una nueva entrega con el mismo identificador. No se borra la copia de DLQ ni se repite la venta.</p>
+                <EditForm Model="ReplayInput" Context="replayForm" FormName="integration-replay" OnSubmit="ReintentarAsync" Enhance="true" class="mt-4 space-y-4">
+                    <input type="hidden" name="ReplayInput.EventId" value="@ReplayInput!.EventId" />
+                    <label class="flex items-center gap-3"><input type="checkbox" name="ReplayInput.Confirmar" value="true" />Confirmo que deseo solicitar el reintento</label>
+                    <div class="flex gap-4"><button type="submit" class="btn-press rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white">Confirmar reintento</button><a href="/integraciones/mensajeria" class="text-sm underline">Cancelar</a></div>
+                </EditForm>
+            </section>
+        </AuthorizeView>
+    }
+    <aside class="rounded-xl bg-slate-100 p-5 text-sm text-slate-600 dark:bg-slate-800 dark:text-slate-300"><h2 class="font-semibold">Cómo interpretar el estado</h2><p class="mt-2">Pendiente: aún no publicado. Publicado: el broker lo confirmó. Recibido: la notificación se guardó con deduplicación. Reintento diferido: hubo un fallo temporal. Requiere revisión: se agotaron los reintentos o el mensaje no es válido.</p></aside>
+</section>
+@code {
+    private const string InputCss = "mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-800";
+    private static readonly Dictionary<string,string> States = new() { ["pending"]="Pendiente", ["published"]="Publicado", ["received"]="Recibido", ["retry"]="Reintento diferido", ["dlq"]="Requiere revisión" };
+    [SupplyParameterFromQuery] public Guid? EventId { get; set; }
+    [SupplyParameterFromQuery] public Guid? VentaId { get; set; }
+    [SupplyParameterFromQuery] public string? Estado { get; set; }
+    [SupplyParameterFromQuery] public int? Page { get; set; }
+    [SupplyParameterFromQuery] public int? Ok { get; set; }
+    [SupplyParameterFromQuery] public Guid? Replay { get; set; }
+    [SupplyParameterFromForm(FormName="integration-replay")] private ReplayModel? ReplayInput { get; set; }
+    private IntegracionPagina? data;
+    private string? error;
+    protected override async Task OnInitializedAsync()
+    {
+        ReplayInput ??= new() { EventId=Replay ?? Guid.Empty };
+        (data,error)=await Api.ConsultarAsync(new() { EventId=EventId, VentaId=VentaId, Estado=Estado, Page=Page ?? 1 });
+    }
+    private string PageUrl(int page) => "/integraciones/mensajeria?"+Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString("", new Dictionary<string,string?> { ["page"]=page.ToString(), ["eventId"]=EventId?.ToString(), ["ventaId"]=VentaId?.ToString(), ["estado"]=Estado }).TrimStart('?');
+    private static string ReplayUrl(Guid id) => $"/integraciones/mensajeria?replay={id}&eventId={id}";
+    private async Task ReintentarAsync()
+    {
+        if (ReplayInput is null || !ReplayInput.Confirmar || ReplayInput.EventId==Guid.Empty) { error="Confirme el evento antes de solicitar el reintento."; return; }
+        var result=await Api.ReintentarAsync(ReplayInput.EventId);
+        if (result.Success) Nav.NavigateTo($"/integraciones/mensajeria?eventId={ReplayInput.EventId}&ok=1");
+        else error=result.Error;
+    }
+    public sealed class ReplayModel { public Guid EventId { get; set; } public bool Confirmar { get; set; } }
+}

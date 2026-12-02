@@ -1,0 +1,356 @@
+@*
+Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
+
+All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
+*@
+@page "/grupos-contables"
+@attribute [Authorize(Policy = ApplicationPolicies.CanConsult)]
+@using Microsoft.AspNetCore.Authorization
+@using OpenSource1.Application.Features.GruposContables
+@using OpenSource1.Application.Features.GruposContables.Dtos
+@using OpenSource1.Application.Security
+@using OpenSource1.Blazor.Services
+@using OpenSource1.Core.Common
+@using OpenSource1.Core.Enums
+@inject IGrupoContableApiClient GrupoContableApiClient
+@inject IAuthorizationService AuthorizationService
+@inject ILogger<GruposContables> Logger
+@inject NavigationManager Nav
+
+@*
+    Mantenimiento ÚNICO de los cinco grupos contables simples (Task 5.3, desviación "Un solo mantenimiento"): el tipo va
+    en ?tipo=<ruta> (negocio, producto, iva-negocio, iva-producto, inventario) — como texto, no como enum, porque
+    [SupplyParameterFromQuery] no admite enums (lección de la 5.2). Los formularios hacen POST a la URL vigente, así que el
+    tipo viaja con ellos sin campo oculto.
+*@
+
+<PageTitle>Grupos contables – AxionERP</PageTitle>
+
+<PageToolbar Titulo="@Descriptor.NombrePlural" Subtitulo="Clasificadores de socios y productos. La contabilidad se define en las intersecciones (setups), no aquí."
+             Migas="@Migas" Permisos="@permisos"
+             NuevoHref="@RetornoLocal.ConRetorno($"/grupos-contables/nuevo?tipo={Descriptor.Ruta}", UrlActual)"
+             SeleccionId="@SeleccionValida?.ToString()"
+             EditarUrl="@(id => EditarUrl(Guid.Parse(id)))"
+             EliminarUrl="@(id => BuildListUrl(deleteId: Guid.Parse(id)))" />
+
+<!-- ── Selector de tipo ── -->
+<nav class="mb-6 flex flex-wrap gap-2" aria-label="Tipo de grupo contable" data-testid="selector-tipo">
+    @foreach (var descriptor in TiposGrupoContable.Todos)
+    {
+        var activo = descriptor.Tipo == Tipo;
+        <a href="/grupos-contables?tipo=@descriptor.Ruta" aria-current="@(activo ? "page" : null)"
+           class="@(activo ? "rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white shadow-sm" : "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-600 shadow-sm hover:bg-slate-50")">
+            @descriptor.NombrePlural
+        </a>
+    }
+</nav>
+
+@if (tipoInvalido)
+{
+    <div class="mb-6"><MessageBox Type="warning" Message="@($"El tipo de grupo '{TipoRuta}' no existe; se muestran los {Descriptor.NombrePlural.ToLowerInvariant()}.")" /></div>
+}
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <div class="mb-6">
+        @if (messageType == "success")
+        {
+            <ActionFeedback Type="success" Message="@message" />
+        }
+        else
+        {
+            <MessageBox Type="@messageType" Message="@message" Errors="@errores" />
+        }
+    </div>
+}
+
+<!-- ── Filtros ── -->
+<div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden mb-6">
+    <form method="get" action="/grupos-contables" data-enhance class="p-4 sm:p-6">
+        <input type="hidden" name="tipo" value="@Descriptor.Ruta" />
+        <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+            <div class="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2 max-w-3xl">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 mb-1" for="filtroCodigo">Código</label>
+                    <input id="filtroCodigo" type="text" name="codigo" value="@SearchCodigo" placeholder="ej. NACIONAL"
+                           class="block w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-600/20" />
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 mb-1" for="filtroDescripcion">Descripción</label>
+                    <input id="filtroDescripcion" type="text" name="descripcion" value="@SearchDescripcion" placeholder="ej. nacionales"
+                           class="block w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-600/20" />
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button type="submit" class="btn-press inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-700">Consultar</button>
+                <a href="@($"/grupos-contables?tipo={Descriptor.Ruta}")" title="Limpiar campos" class="btn-press inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-sm hover:bg-slate-50">Limpiar campos</a>
+            </div>
+        </div>
+    </form>
+</div>
+
+<!-- ── Tabla ── -->
+<div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden mb-8">
+    <div class="px-6 py-4 border-b border-slate-100">
+        <h2 class="text-sm font-semibold text-slate-700">@Descriptor.NombrePlural</h2>
+        <p class="mt-1 text-xs text-slate-500">@total resultado(s) · página @Pagina de @Math.Max(totalPaginas, 1).</p>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-100 text-sm">
+            <thead class="bg-slate-50">
+                <tr>
+                    <th scope="col" class="px-4 py-3"><span class="sr-only">Seleccionar</span></th>
+                    <th scope="col" class="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Código</th>
+                    <th scope="col" class="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Descripción</th>
+                    <th scope="col" class="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Actualizado</th>
+                    <th scope="col" class="px-6 py-3 text-right text-xs font-semibold text-slate-500 uppercase tracking-wider">Acciones</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-50 bg-white">
+                @if (grupos.Count == 0)
+                {
+                    <tr><td colspan="5" class="px-6 py-8 text-center text-slate-400 text-sm">No hay grupos registrados con esos criterios.</td></tr>
+                }
+                else
+                {
+                    @foreach (var grupo in grupos)
+                    {
+                        var marcada = grupo.Id == SeleccionValida;
+                        <tr @key="grupo.Id" class="@SeleccionFila.ClaseFila transition-colors @(marcada ? SeleccionFila.ClaseFilaSeleccionada : null)">
+                            <td class="px-4 py-3"><SeleccionFila Href="@BuildListUrl(sel: grupo.Id)" Seleccionada="@marcada" Etiqueta="@grupo.Codigo" /></td>
+                            <td class="px-6 py-3 font-mono text-xs font-semibold text-brand-700">@grupo.Codigo</td>
+                            <td class="px-6 py-3 text-slate-700">@grupo.Descripcion</td>
+                            <td class="px-6 py-3 text-slate-400 text-xs">@(grupo.UpdatedAtUtc?.ToLocalTime().ToString("g") ?? grupo.CreatedAtUtc.ToLocalTime().ToString("g"))</td>
+                            <td class="px-6 py-3 text-right">
+                                <div class="flex items-center justify-end gap-2">
+                                    @if (canModify)
+                                    {
+                                        <a href="@EditarUrl(grupo.Id)" class="btn-press inline-flex items-center justify-center size-8 rounded-lg border border-amber-200 bg-amber-50 text-amber-600 hover:bg-amber-100" title="Editar grupo">✎</a>
+                                    }
+                                    @if (canDelete)
+                                    {
+                                        <a href="@BuildListUrl(deleteId: grupo.Id)" class="btn-press inline-flex items-center justify-center size-8 rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100" title="Eliminar grupo">🗑</a>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+    @if (totalPaginas > 1)
+    {
+        <div class="flex items-center justify-between gap-3 border-t border-slate-100 px-6 py-4">
+            <p class="text-xs text-slate-500">Página @Pagina de @totalPaginas</p>
+            <div class="flex items-center gap-2">
+                @if (Pagina > 1)
+                {
+                    <a href="@BuildListUrl(pagina: Pagina - 1)" class="btn-press rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">« Anterior</a>
+                }
+                @if (Pagina < totalPaginas)
+                {
+                    <a href="@BuildListUrl(pagina: Pagina + 1)" class="btn-press rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">Siguiente »</a>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@if (DeleteId.HasValue && canDelete)
+{
+    <ConfirmDialog Title="Confirmar eliminación" Message="@($"Esta acción eliminará el {Descriptor.Nombre.ToLowerInvariant()} seleccionado y no se puede deshacer.")" Variant="danger" CancelHref="@UrlActual">
+        <p class="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-mono text-red-900">@(itemToDelete is null ? DeleteId.Value.ToString() : $"{itemToDelete.Codigo} — {itemToDelete.Descripcion}")</p>
+        <EditForm Model="DeleteInput" FormName="delete-grupo-contable" OnValidSubmit="DeleteAsync" class="mt-4">
+            <input type="hidden" name="DeleteInput.Id" value="@DeleteId" />
+            <button type="submit" class="btn-press rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-700">Sí, eliminar</button>
+            <a href="@UrlActual" class="btn-press ml-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-sm hover:bg-slate-50">Cancelar</a>
+        </EditForm>
+    </ConfirmDialog>
+}
+else
+{
+    @* Diálogo oculto (sin CanDelete o sin deleteId): EditForm vacío con el MISMO FormName para que un POST obsoleto o
+       forzado llegue al handler y reciba el mensaje real de la API, no el 400 genérico de Blazor. *@
+    <EditForm Model="DeleteInput" FormName="delete-grupo-contable" OnValidSubmit="DeleteAsync"></EditForm>
+}
+
+@code {
+    [SupplyParameterFromForm(FormName = "delete-grupo-contable")]
+    private DeleteForm? DeleteInput { get; set; }
+
+    [SupplyParameterFromQuery(Name = "tipo")]
+    private string? TipoRuta { get; set; }
+
+    [SupplyParameterFromQuery(Name = "codigo")]
+    private string? SearchCodigo { get; set; }
+
+    [SupplyParameterFromQuery(Name = "descripcion")]
+    private string? SearchDescripcion { get; set; }
+
+    // Solo para redirigir la ruta antigua ?editId= al editor en página propia.
+    [SupplyParameterFromQuery(Name = "editId")]
+    private Guid? EditId { get; set; }
+
+    // Tolerante (ola final Fix-Features): un ?sel= ilegible se ignora como selección vacía; con Guid? el binder lanzaría.
+    [SupplyParameterFromQuery(Name = "sel")]
+    private string? SelTexto { get; set; }
+    private Guid? Sel => InventarioVistasOpciones.ParseGuid(SelTexto);
+
+    [SupplyParameterFromQuery(Name = "deleteId")]
+    private Guid? DeleteId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "ok")]
+    private string? Ok { get; set; }
+
+    [SupplyParameterFromQuery(Name = "pagina")]
+    private int Pagina { get; set; } = 1;
+
+    // Tipo vigente: el de ?tipo= si existe; si falta o no existe, el primero (Negocio).
+    private TipoGrupoContable Tipo => TiposGrupoContable.DesdeRuta(TipoRuta) ?? TipoGrupoContable.Negocio;
+    private TiposGrupoContable.Descriptor Descriptor => TiposGrupoContable.De(Tipo);
+    private bool tipoInvalido;
+
+    private IReadOnlyList<GrupoContableResponse> grupos = [];
+    private GrupoContableResponse? itemToDelete;
+    private long total;
+    private int totalPaginas;
+    private string? message;
+    private string messageType = "info";
+    private IReadOnlyList<string> errores = [];
+    private PermisosPagina? permisos;
+    private bool canModify;
+    private bool canDelete;
+
+    private IReadOnlyList<Miga> Migas => [new("Configuración", "/modulos/configuracion"), new(Descriptor.NombrePlural)];
+
+    // Selección obsoleta (no está en la página cargada) => null: la barra deshabilita Editar/Eliminar.
+    private Guid? SeleccionValida => Sel is { } s && grupos.Any(g => g.Id == s) ? s : null;
+    private string UrlActual => RetornoLocal.SinTransitorios(BuildListUrl());
+    private string EditarUrl(Guid id) => RetornoLocal.ConRetorno($"/grupos-contables/{id}/editar?tipo={Descriptor.Ruta}", UrlActual);
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (EditId is { } editId)
+        {
+            Nav.NavigateTo(RetornoLocal.ConRetorno($"/grupos-contables/{editId}/editar?tipo={Descriptor.Ruta}", UrlActual), replace: true);
+            return;
+        }
+
+        DeleteInput ??= new();
+        tipoInvalido = !string.IsNullOrWhiteSpace(TipoRuta) && TiposGrupoContable.DesdeRuta(TipoRuta) is null;
+        permisos = await PermisosPagina.CargarAsync(AuthorizationService, AuthenticationStateTask);
+        canModify = permisos.CanModify;
+        canDelete = permisos.CanDelete;
+
+        await LoadAsync();
+
+        if (Ok is not null)
+        {
+            (messageType, message) = Ok switch
+            {
+                "created" => ("success", $"{Descriptor.Nombre} creado satisfactoriamente."),
+                "updated" => ("success", $"{Descriptor.Nombre} modificado satisfactoriamente."),
+                "deleted" => ("success", $"{Descriptor.Nombre} eliminado satisfactoriamente."),
+                _ => ("info", null)
+            };
+        }
+
+        if (DeleteId.HasValue && canDelete)
+        {
+            try
+            {
+                itemToDelete = await GrupoContableApiClient.GetByIdAsync(Tipo, DeleteId.Value);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Could not load grupo contable {DeleteId} from API.", DeleteId);
+            }
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            var filter = new GrupoContableSearchFilter(EmptyAsNull(SearchCodigo), EmptyAsNull(SearchDescripcion));
+            if (Pagina < 1) Pagina = 1;
+            // Descendente: false explícito (el default de PageRequest es true): los grupos se leen por código ascendente.
+            var pagina = await GrupoContableApiClient.ListAsync(Tipo, filter, new PageRequest(Pagina, PageRequest.TamanoPorDefecto, Descendente: false));
+            if (pagina.TotalPaginas == 0)
+            {
+                Pagina = 1;
+            }
+            else if (Pagina > pagina.TotalPaginas)
+            {
+                Pagina = pagina.TotalPaginas;
+                pagina = await GrupoContableApiClient.ListAsync(Tipo, filter, new PageRequest(Pagina, PageRequest.TamanoPorDefecto, Descendente: false));
+            }
+
+            grupos = pagina.Items;
+            total = pagina.Total;
+            totalPaginas = pagina.TotalPaginas;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not load grupos contables from API.");
+            Show("danger", "No fue posible cargar los grupos contables.");
+        }
+    }
+
+    private string BuildListUrl(int? pagina = null, Guid? sel = null, Guid? deleteId = null)
+    {
+        var parameters = new List<string> { $"tipo={Descriptor.Ruta}" };
+        if (!string.IsNullOrWhiteSpace(SearchCodigo)) parameters.Add($"codigo={Uri.EscapeDataString(SearchCodigo)}");
+        if (!string.IsNullOrWhiteSpace(SearchDescripcion)) parameters.Add($"descripcion={Uri.EscapeDataString(SearchDescripcion)}");
+        var paginaEfectiva = pagina ?? Pagina;
+        if (paginaEfectiva > 1) parameters.Add($"pagina={paginaEfectiva}");
+        if ((sel ?? Sel) is { } seleccion) parameters.Add($"sel={seleccion}");
+        if (deleteId.HasValue) parameters.Add($"deleteId={deleteId.Value}");
+        return $"/grupos-contables?{string.Join("&", parameters)}";
+    }
+
+    private async Task DeleteAsync() => await ExecuteAsync(() => GrupoContableApiClient.DeleteAsync(Tipo, DeleteInput!.Id), "deleted");
+
+    private async Task ExecuteAsync(Func<Task<GrupoOperationResult>> operation, string successCode)
+    {
+        // La navegación va FUERA del try: si NavigateTo lanza NavigationException (SSR sin el switch que la desactiva),
+        // el catch genérico no debe tragársela como un fallo de la operación.
+        string? destino = null;
+        try
+        {
+            var result = await operation();
+            if (result.Succeeded)
+            {
+                destino = RetornoLocal.ConParametro(UrlActual, "ok", successCode);
+            }
+            else
+            {
+                errores = result.Errors ?? [];
+                Show("warning", result.Message);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not complete grupo contable operation.");
+            Show("danger", "No fue posible completar la operación.");
+        }
+
+        if (destino is not null)
+        {
+            Nav.NavigateTo(destino);
+        }
+    }
+
+    private void Show(string type, string text) { messageType = type; message = text; }
+
+    private static string? EmptyAsNull(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    public sealed class DeleteForm
+    {
+        public Guid Id { get; set; }
+    }
+}

@@ -1,0 +1,48 @@
+@*
+Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
+
+All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
+*@
+@page "/"
+@model IndexModel
+@{ViewData["Title"]="Catálogo";}
+<p class="eyebrow">AxionERP Consulta</p><h1>Catálogo de productos</h1>
+<p>Precio y existencia informativos. Consulta vigente con tu cuenta del ERP.</p>
+@if(Model.Message is not null){<section class="card status" role="alert"><h2>@Model.Message</h2><p>No se han entregado datos. Revisa los filtros o vuelve a intentar.</p><a href="@Model.CurrentUrl">Reintentar consulta</a></section>}
+<form method="get" action="/cliente/" class="card filters" aria-label="Filtros del catálogo">
+    <div><label for="codigo">Código</label><input id="codigo" name="codigo" value="@Model.Filtro.Codigo" maxlength="256" /></div>
+    <div><label for="nombre">Nombre</label><input id="nombre" name="nombre" value="@Model.Filtro.Nombre" maxlength="256" /></div>
+    <div><label for="categoriaCodigo">Código de categoría</label><input id="categoriaCodigo" name="categoriaCodigo" value="@Model.Filtro.CategoriaCodigo" maxlength="256" /></div>
+    <div><label for="categoriaNombre">Categoría</label><input id="categoriaNombre" name="categoriaNombre" value="@Model.Filtro.CategoriaNombre" maxlength="256" /></div>
+    <div><label for="unidadMedidaCodigo">Código de unidad</label><input id="unidadMedidaCodigo" name="unidadMedidaCodigo" value="@Model.Filtro.UnidadMedidaCodigo" maxlength="256" /></div>
+    <div><label for="unidadMedidaNombre">Unidad de medida</label><input id="unidadMedidaNombre" name="unidadMedidaNombre" value="@Model.Filtro.UnidadMedidaNombre" maxlength="256" /></div>
+    <div><label for="precioVenta">Precio de venta</label><input id="precioVenta" name="precioVenta" value="@Model.Filtro.PrecioVenta" placeholder="Ej.: 10.50" maxlength="64" aria-describedby="precioVenta-ayuda" /><p id="precioVenta-ayuda">Precio exacto. Usa punto decimal, sin separadores de miles ni prefijos de comparación.</p></div>
+    <div><label for="existencia">Existencia</label><input id="existencia" name="existencia" value="@Model.Filtro.Existencia" placeholder="Ej.: 0" maxlength="64" aria-describedby="existencia-ayuda" /><p id="existencia-ayuda">Existencia mínima (mayor o igual). Usa punto decimal, sin separadores de miles ni prefijos de comparación.</p></div>
+    <div><label for="stockState">Estado de existencia</label><select id="stockState" asp-for="Filtro.StockState" name="stockState"><option value="all">Todas</option><option value="with">Con existencia</option><option value="without">Sin existencia</option></select></div>
+    <div><label for="ordenarPor">Ordenar por</label><select id="ordenarPor" asp-for="Filtro.OrdenarPor" name="ordenarPor"><option value="Codigo">Código</option><option value="Nombre">Nombre</option><option value="PrecioVenta">Precio de venta</option><option value="Existencia">Existencia</option></select></div>
+    <div><label for="descendente">Dirección</label><select id="descendente" name="descendente" asp-for="Filtro.Descendente"><option value="false">Ascendente</option><option value="true">Descendente</option></select></div>
+    <div><label for="tamanoPagina">Resultados por página</label><select id="tamanoPagina" asp-for="Filtro.TamanoPagina" name="tamanoPagina"><option value="20">20</option><option value="50">50</option><option value="100">100</option>@if(Model.Filtro.TamanoPagina is >=1 and <=200 && Model.Filtro.TamanoPagina is not (20 or 50 or 100)){<option value="@Model.Filtro.TamanoPagina">@Model.Filtro.TamanoPagina</option>}</select></div>
+    <button type="submit" class="primary">Filtrar</button><a asp-page="/Index">Limpiar filtros</a>
+</form>
+@if(Model.Catalogo is {} catalogo)
+{
+    <p role="status">@catalogo.Total resultados · Página @catalogo.Pagina de @Math.Max(1,catalogo.TotalPaginas)</p>
+    @if(catalogo.Items.Count==0){<section class="card"><h2>@(Request.Query.Count>0?"Sin coincidencias":"Catálogo vacío")</h2><p>No hay productos con estos criterios. Puedes cambiar o limpiar los filtros.</p></section>}
+    else
+    {
+        <div class="products">
+        @foreach(var product in catalogo.Items)
+        {
+            <article class="card product" data-producto="@product.Id">
+                <p class="eyebrow">@product.Codigo · @product.CategoriaNombre</p>
+                <h2><a asp-page="/Producto" asp-route-id="@product.Id" asp-route-returnUrl="@Model.CurrentUrl">@product.Nombre</a></h2>
+                <dl><div><dt>Precio de venta</dt><dd>@product.PrecioVenta.ToString("N2")</dd></div><div><dt>Existencia</dt><dd>@product.Existencia.ToString("N"+product.UnidadMedidaBaseDecimales) @product.UnidadMedidaNombre</dd></div></dl>
+            </article>
+        }
+        </div>
+    }
+    <nav class="pagination" aria-label="Paginación">
+        @if(catalogo.Pagina>1){<a href="@Model.PageUrl(catalogo.Pagina-1)" rel="prev">Anterior</a>}
+        @if(catalogo.Pagina<catalogo.TotalPaginas){<a href="@Model.PageUrl(catalogo.Pagina+1)" rel="next">Siguiente</a>}
+    </nav>
+}

@@ -1,0 +1,144 @@
+@*
+Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
+
+All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
+*@
+@page "/"
+@using Microsoft.AspNetCore.Authorization
+@using OpenSource1.Application.Security
+@using OpenSource1.Blazor.Services
+@using OpenSource1.Core.Common
+@inject ISocioNegocioApiClient SocioNegocioApiClient
+@inject IProductoApiClient ProductoApiClient
+@inject IRegistroModulos Registro
+@inject ILogger<Home> Logger
+@inject IAuthorizationService AuthorizationService
+
+<PageTitle>Inicio – AxionERP</PageTitle>
+
+<AuthorizeView>
+    <Authorized Context="auth">
+        <div class="mb-6 flex flex-col gap-1">
+            <p class="text-xs font-bold uppercase tracking-widest text-brand-600 dark:text-brand-400">Inicio</p>
+            <h1 class="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">Bienvenido, @auth.User.Identity?.Name</h1>
+            <p class="text-sm text-slate-500 dark:text-slate-400">Rol: @string.Join(", ", auth.User.FindAll(System.Security.Claims.ClaimTypes.Role).Select(c => c.Value))</p>
+        </div>
+
+        @if (canConsult)
+        {
+            @if (dashboardError is not null)
+            {
+                <div class="mb-6"><MessageBox Type="warning" Message="@dashboardError" /></div>
+            }
+            else
+            {
+                <div class="mb-8 grid grid-cols-1 gap-3 sm:grid-cols-3" data-testid="kpis-inicio">
+                    @Kpi("Clientes", Numero(totalClientes), "/clientes", null)
+                    @Kpi("Productos", Numero(totalProductos), "/productos", null)
+                    @Kpi("Sin existencia", Numero(productosSinStock), "/productos?estado=without", productosSinStock > 0 ? "text-red-600 dark:text-red-400" : null)
+                </div>
+            }
+        }
+        else
+        {
+            <div class="mb-8 rounded-2xl border border-slate-200 bg-white px-6 py-5 shadow-sm dark:border-slate-700 dark:bg-slate-800" data-testid="acceso-restringido">
+                <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">Acceso operativo restringido</p>
+                <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Su cuenta no tiene acceso de consulta a los módulos operativos. Solicite los permisos a un administrador.</p>
+            </div>
+        }
+
+        @if (grupos.Count > 0)
+        {
+            <h2 class="mb-3 text-sm font-bold uppercase tracking-wide text-slate-700 dark:text-slate-300">Módulos</h2>
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="grupos-inicio">
+                @foreach (var grupo in grupos)
+                {
+                    <a href="@($"/modulos/{grupo.Clave}")" class="flex gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:border-brand-200 hover:shadow-md dark:border-slate-700 dark:bg-slate-800">
+                        <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-400">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="size-5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="@grupo.Icono" /></svg>
+                        </span>
+                        <span>
+                            <span class="block text-sm font-bold text-slate-900 dark:text-slate-100">@grupo.Titulo</span>
+                            <span class="block text-xs text-slate-500 dark:text-slate-400">@grupo.Descripcion</span>
+                            <span class="mt-1 block text-[11px] font-semibold text-slate-400">@conteos[grupo.Clave] módulo(s)</span>
+                        </span>
+                    </a>
+                }
+            </div>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <div class="rounded-2xl border border-slate-200 bg-white px-8 py-10 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+            <h1 class="mb-1 text-lg font-bold text-slate-800 dark:text-slate-200">Bienvenido a AxionERP</h1>
+            <p class="mb-6 max-w-md text-sm text-slate-500 dark:text-slate-400">Inicie sesión para acceder a su panel de trabajo según el rol que le fue asignado.</p>
+            <div class="flex flex-col gap-3 sm:flex-row">
+                <a href="/account/login" class="inline-flex items-center justify-center rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-700">Iniciar Sesión</a>
+                <a href="/account/register" class="inline-flex items-center justify-center rounded-xl border border-brand-200 bg-brand-50 px-5 py-2.5 text-sm font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-400">Registrarse</a>
+            </div>
+        </div>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    // Solo totales: una página de un elemento basta para leer PagedResult.Total (nunca se cargan las tablas completas).
+    private static readonly PageRequest Uno = new(1, 1);
+    private static readonly ProductoSearchFilter SinExistencia = new(null, null, null, null, null, null, null, null, "without");
+
+    private long totalClientes;
+    private long totalProductos;
+    private long productosSinStock;
+    private bool canConsult;
+    private string? dashboardError;
+    private IReadOnlyList<GrupoModulo> grupos = [];
+    private Dictionary<string, int> conteos = [];
+
+    [CascadingParameter] private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthenticationStateTask is null)
+        {
+            return;
+        }
+
+        var user = (await AuthenticationStateTask).User;
+        if (user.Identity?.IsAuthenticated != true)
+        {
+            return;
+        }
+
+        var visibles = await Registro.VisiblesAsync(user);
+        conteos = visibles.GroupBy(m => m.Grupo).ToDictionary(g => g.Key, g => g.Count());
+        grupos = Registro.Grupos.Where(g => conteos.ContainsKey(g.Clave)).OrderBy(g => g.Orden).ToList();
+
+        canConsult = (await AuthorizationService.AuthorizeAsync(user, ApplicationPolicies.CanConsult)).Succeeded;
+        if (!canConsult)
+        {
+            return;
+        }
+
+        try
+        {
+            var cancelacion = HttpContext?.RequestAborted ?? CancellationToken.None;
+            totalClientes = (await SocioNegocioApiClient.ListAsync(null, Uno, cancelacion)).Total;
+            totalProductos = (await ProductoApiClient.ListAsync(null, Uno, cancelacion)).Total;
+            productosSinStock = (await ProductoApiClient.ListAsync(SinExistencia, Uno, cancelacion)).Total;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not load dashboard data.");
+            dashboardError = "No fue posible cargar los indicadores en este momento.";
+        }
+    }
+
+    private static string Numero(long valor) => valor.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static RenderFragment Kpi(string titulo, string valor, string ruta, string? claseValor) => __builder =>
+    {
+        <a href="@ruta" class="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm hover:border-brand-200 dark:border-slate-700 dark:bg-slate-800">
+            <p class="text-[11px] font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">@titulo</p>
+            <p class="mt-0.5 text-xl font-extrabold @(claseValor ?? "text-slate-900 dark:text-slate-100")">@valor</p>
+        </a>
+    };
+}

@@ -1,0 +1,828 @@
+@*
+Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
+
+All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
+*@
+@page "/notas-credito-venta/borradores/{BorradorId:guid}"
+@attribute [Authorize(Policy = ApplicationPolicies.CanConsult)]
+@using System.Globalization
+@using Microsoft.AspNetCore.Authorization
+@using OpenSource1.Application.Features.FacturasVenta.Calculo
+@using OpenSource1.Application.Features.NotasCreditoVenta.Borradores.Dtos
+@using OpenSource1.Application.Features.Series.Dtos
+@using OpenSource1.Application.Security
+@using OpenSource1.Blazor.Services
+@using OpenSource1.Core.Enums
+@inject INotaCreditoVentaApiClient NotaApiClient
+@inject ISerieApiClient SerieApiClient
+@inject IAuthorizationService AuthorizationService
+@inject ILogger<NotaCreditoVentaBorrador> Logger
+@inject NavigationManager Nav
+
+<PageTitle>Borrador de nota de crédito – AxionERP</PageTitle>
+
+@* Página única del borrador de nota de crédito (spec no-series, Parte 4): cabecera editable (fechas, descripción y serie de
+   registro), líneas con alta y edición en la propia tabla, totales y posteo. Posteada = solo lectura enlazada a su nota. *@
+<PageToolbar Titulo="@(borrador is null ? "Borrador de nota de crédito" : $"Borrador de nota {borrador.Numero}")"
+             Subtitulo="@(borrador is null ? null : $"Factura {borrador.FacturaVentaNumero} · {VentasOpciones.EstadoNota(borrador.Estado)}")"
+             Migas="@Migas" Permisos="@permisos" NuevoHref="@null" SeleccionId="@borrador?.Id.ToString()"
+             Ver="@VerDocumento" EliminarUrl="@(PuedeEliminar ? _ => BuildUrl(eliminar: true) : null)">
+    @if (borrador is not null && canModify && !EsPosteada)
+    {
+        <a href="@BuildUrl(postear: true)" class="btn-press rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-700">Postear</a>
+    }
+    @if (EsPosteada && borrador!.NotaCreditoVentaNumero is { } notaPosteada)
+    {
+        <a href="@NotaHref(notaPosteada)" class="btn-press rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">Ver nota @notaPosteada</a>
+    }
+    <a href="@Volver" class="btn-press rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">Volver</a>
+</PageToolbar>
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <div class="mb-6">
+        @if (messageType == "success")
+        {
+            <ActionFeedback Type="success" Message="@message" />
+        }
+        else
+        {
+            <MessageBox Type="@messageType" Message="@message" Errors="@errores" />
+        }
+    </div>
+}
+
+@if (posteoError is not null && !MuestraDialogoPosteo)
+{
+    <div class="mb-6" data-testid="errores-posteo"><MessageBox Type="warning" Message="@posteoError" Errors="@posteoErrores" /></div>
+}
+
+@if (loadError is not null)
+{
+    <MessageBox Type="danger" Message="@loadError" />
+}
+else if (borrador is null)
+{
+    <div class="rounded-2xl border border-slate-200 bg-white px-8 py-12 text-center text-slate-400 shadow-sm">
+        <p class="font-semibold text-slate-500">No se encontró el borrador de nota de crédito solicitado (puede haber sido eliminado).</p>
+        <p class="mt-2 text-sm"><a class="underline" href="/notas-credito-venta">Ver las notas de crédito posteadas</a></p>
+    </div>
+}
+else if (EsPosteada && borrador.NotaCreditoVentaNumero is { } numeroNota)
+{
+    <DocumentoAvisoPosteado Documento="la nota de crédito" Numero="@numeroNota" Href="@NotaHref(numeroNota)" />
+}
+
+@* Cabecera: el componente está SIEMPRE en el árbol (sin mostrarse = EditForm vacío con el mismo FormName), para que un POST obsoleto
+   o forzado de "guardar-cabecera-nota" llegue al handler y muestre el mensaje real de la API (409/403; Review Focus 5). La nota no
+   tiene opciones imprescindibles: CargaFallida siempre false (F7; el selector conserva la serie actual). *@
+<DocumentoCabeceraEditable Model="UpdateInput" FormName="guardar-cabecera-nota" OnValidSubmit="GuardarCabeceraAsync"
+                           Mostrar="MuestraFormCabecera" CargaFallida="false">
+    <input type="hidden" name="UpdateInput.Xmin" value="@UpdateInput!.Xmin" />
+    <p class="mb-4 text-sm text-slate-600 dark:text-slate-300">
+        Factura <a class="font-mono text-brand-700 underline" href="@FacturaHref" data-testid="factura-origen">@borrador?.FacturaVentaNumero</a>
+        (registro @(borrador is null ? "" : EntradaFecha.Formatear(borrador.FacturaFechaRegistro))) · @borrador?.NombreFacturacion
+    </p>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1" for="UpdateInput_FechaRegistroTexto">Fecha de registro *</label>
+            <input id="UpdateInput_FechaRegistroTexto" type="date" name="UpdateInput.FechaRegistroTexto" value="@UpdateInput.FechaRegistroTexto" class="@VentasCss.Input" />
+            <ValidationMessage For="() => UpdateInput.FechaRegistroTexto" />
+        </div>
+        <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1" for="UpdateInput_FechaDocumentoTexto">Fecha de documento *</label>
+            <input id="UpdateInput_FechaDocumentoTexto" type="date" name="UpdateInput.FechaDocumentoTexto" value="@UpdateInput.FechaDocumentoTexto" class="@VentasCss.Input" />
+            <ValidationMessage For="() => UpdateInput.FechaDocumentoTexto" />
+        </div>
+        <div class="sm:col-span-2">
+            <label class="block text-sm font-medium text-slate-700 mb-1" for="UpdateInput_Descripcion">Descripción</label>
+            <input id="UpdateInput_Descripcion" type="text" name="UpdateInput.Descripcion" value="@UpdateInput.Descripcion" maxlength="200" class="@VentasCss.Input" />
+            <ValidationMessage For="() => UpdateInput.Descripcion" />
+        </div>
+        <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1" for="UpdateInput_SerieRegistroId">Serie de registro</label>
+            <SelectorSerie Id="UpdateInput_SerieRegistroId" Name="UpdateInput.SerieRegistroId" Series="@seriesRegistro.Items" CargaFallida="@seriesRegistro.CargaFallida"
+                           Seleccion="@UpdateInput.SerieRegistroId" VigenteId="@borrador?.SerieRegistroId" VigenteCodigo="@borrador?.SerieRegistroCodigo" />
+        </div>
+        <div class="flex items-end">
+            <SerieNumeracionInfo Codigo="@borrador?.SerieRegistroCodigo" ProximoNumero="@proximo?.Numero" Aviso="@proximo?.Aviso" Error="@proximo?.Error" />
+        </div>
+    </div>
+    <p class="mt-2 text-xs text-slate-400">La fecha de registro no puede ser anterior a la de la factura y debe estar dentro de las fechas permitidas del usuario.</p>
+    @* Limpiar campos = recargar la página sin lo tecleado (conserva la vuelta); Cancelar = volver al origen. *@
+    <div class="mt-4 flex flex-wrap items-center gap-3">
+        <a href="@UrlPropia" data-testid="limpiar-cabecera" class="btn-press rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-sm hover:bg-slate-50">Limpiar campos</a>
+        <a href="@Volver" data-testid="cancelar-cabecera" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">Cancelar</a>
+    </div>
+</DocumentoCabeceraEditable>
+
+@if (borrador is not null && loadError is null)
+{
+    @if (!MuestraFormCabecera)
+    {
+        <DocumentoCabecera Campos="@CamposCabecera" />
+    }
+
+    @if (EsPosteada)
+    {
+        <DocumentoLineasLectura TLinea="LineaDocumento" Columnas="ColumnasDocumento.Nota" Lineas="@lineas.OrderBy(l => l.NumeroLinea).Select(LineaDocumento.Desde).ToList()"
+                                TextoVacio="El borrador no tiene líneas." />
+    }
+    else
+    {
+        <!-- ── Líneas del borrador (alta y edición en la propia tabla, NS17) ── -->
+        <div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden mb-6">
+            <div class="px-6 py-4 border-b border-slate-100">
+                <h2 class="text-sm font-semibold text-slate-700">Líneas de la nota</h2>
+                <p class="mt-1 text-xs text-slate-500">@lineas.Count línea(s). Precio, descuento e IVA se copian de la factura y no se modifican; el número de línea es el de la factura.</p>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-slate-100 text-sm" data-testid="tabla-lineas">
+                    <thead class="bg-slate-50">
+                        <tr>
+                            <th scope="col" class="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">#</th>
+                            <th scope="col" class="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Tipo</th>
+                            <th scope="col" class="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Producto / Cuenta</th>
+                            <th scope="col" class="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Descripción</th>
+                            <th scope="col" class="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Almacén</th>
+                            <th scope="col" class="px-4 py-3 text-right text-xs font-semibold text-slate-500 uppercase">Cantidad</th>
+                            <th scope="col" class="px-4 py-3 text-right text-xs font-semibold text-slate-500 uppercase">Facturada</th>
+                            <th scope="col" class="px-4 py-3 text-right text-xs font-semibold text-slate-500 uppercase">Ya acreditada</th>
+                            <th scope="col" class="px-4 py-3 text-right text-xs font-semibold text-slate-500 uppercase">Precio</th>
+                            <th scope="col" class="px-4 py-3 text-right text-xs font-semibold text-slate-500 uppercase">Desc. %</th>
+                            <th scope="col" class="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">IVA</th>
+                            <th scope="col" class="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Devolución</th>
+                            <th scope="col" class="px-4 py-3 text-right text-xs font-semibold text-slate-500 uppercase">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-50 bg-white">
+                        @if (lineas.Count == 0)
+                        {
+                            <tr><td colspan="@ColumnasTabla" class="px-4 py-8 text-center text-slate-400 text-sm">El borrador todavía no tiene líneas: elija abajo las líneas de la factura a acreditar.</td></tr>
+                        }
+                        @foreach (var l in lineas.OrderBy(x => x.NumeroLinea))
+                        {
+                            @if (MuestraFormModificar && l.Id == lineaAEditar!.Id)
+                            {
+                                @FilaEdicion(lineaAEditar!)
+                            }
+                            else
+                            {
+                                <tr @key="l.Id" class="hover:bg-slate-50">
+                                    <td class="px-4 py-3 text-slate-400 text-xs">@l.NumeroLinea</td>
+                                    <td class="px-4 py-3 text-xs text-slate-700">@VentasOpciones.TipoLinea(l.Tipo)</td>
+                                    <td class="px-4 py-3 text-xs text-slate-700">@(l.ProductoCodigo ?? l.CuentaContableNumero ?? "—")</td>
+                                    <td class="px-4 py-3 text-slate-700">@l.Descripcion</td>
+                                    <td class="px-4 py-3 text-xs text-slate-500">@(l.AlmacenCodigo ?? "—")</td>
+                                    <td class="px-4 py-3 text-right font-semibold text-slate-800">@Cantidad(l.Cantidad) <span class="text-xs text-slate-400">@l.UnidadMedidaCodigo</span></td>
+                                    <td class="px-4 py-3 text-right text-slate-500">@Cantidad(l.CantidadFacturada)</td>
+                                    <td class="px-4 py-3 text-right text-slate-500">@Cantidad(l.CantidadAcreditada)</td>
+                                    <td class="px-4 py-3 text-right text-slate-700">@l.PrecioUnitario.ToString("0.00##", CultureInfo.InvariantCulture)</td>
+                                    <td class="px-4 py-3 text-right text-slate-500">@(l.PorcentajeDescuentoLinea == 0 ? "—" : l.PorcentajeDescuentoLinea.ToString("0.#####", CultureInfo.InvariantCulture))</td>
+                                    <td class="px-4 py-3 text-xs text-slate-500">@l.IdentificadorIva @(l.PorcentajeIva.ToString("0.##", CultureInfo.InvariantCulture))%</td>
+                                    <td class="px-4 py-3 text-xs @(l.DevolverInventario ? "font-semibold text-emerald-700" : "text-slate-400")" data-testid="devolucion">@(l.DevolverInventario ? "Sí" : "No")</td>
+                                    <td class="px-4 py-3 text-right">
+                                        <div class="flex items-center justify-end gap-2">
+                                            @if (canModify)
+                                            {
+                                                <a href="@BuildUrl(editLineaId: l.Id)" class="btn-press rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-100" title="Modificar línea">Modificar</a>
+                                            }
+                                            @if (canDelete)
+                                            {
+                                                <a href="@BuildUrl(deleteLineaId: l.Id)" class="btn-press rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-xs font-semibold text-red-700 hover:bg-red-100" title="Eliminar línea">Eliminar</a>
+                                            }
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                        @if (MuestraFormModificar && lineas.All(x => x.Id != lineaAEditar!.Id))
+                        {
+                            @* La línea se cargó aparte (GetLineaAsync) y no está en la lista: su fila de edición va al final. *@
+                            @FilaEdicion(lineaAEditar!)
+                        }
+                        @if (canModify && EditLineaId.HasValue && lineaAEditar is null)
+                        {
+                            @* La línea a modificar ya no existe (borrada por otro usuario): su fila de edición muestra el aviso (como en la factura). *@
+                            <DocumentoFilaFormulario Variante="VarianteFilaFormulario.Edicion" Columnas="ColumnasTabla">
+                                <p class="mb-3 text-sm font-bold text-amber-800">Modificar línea</p>
+                                <MessageBox Type="warning" Message="No se encontró la línea seleccionada. Puede haber sido eliminada por otro usuario." />
+                            </DocumentoFilaFormulario>
+                        }
+                        @if (canAdd && AddLineaId.HasValue)
+                        {
+                            <DocumentoFilaFormulario Columnas="ColumnasTabla">
+                                <p class="mb-3 text-sm font-bold text-green-800">Acreditar la línea @(lineaAAgregar?.NumeroLinea) de la factura</p>
+                                @if (lineaAAgregar is null)
+                                {
+                                    <MessageBox Type="warning" Message="La línea de factura seleccionada no existe en la factura del borrador o ya no es acreditable." />
+                                }
+                                else
+                                {
+                                    <EditForm Model="AddInput" FormName="add-linea" OnValidSubmit="CreateLineaAsync" Enhance="true">
+                                        <DataAnnotationsValidator />
+                                        <input type="hidden" name="AddInput.LineaFacturaVentaId" value="@lineaAAgregar.LineaFacturaVentaId" />
+                                        @CamposLinea(AddInput!, "AddInput", lineaAAgregar.Tipo, $"{lineaAAgregar.ProductoCodigo ?? lineaAAgregar.CuentaContableNumero} — {lineaAAgregar.Descripcion}", lineaAAgregar.CantidadPendiente, lineaAAgregar.UnidadMedidaCodigo)
+                                        <div class="mt-5 flex items-center gap-3">
+                                            <button type="submit" class="btn-press rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700 shadow-sm">Agregar línea</button>
+                                            <a href="@BuildUrl(addLineaId: AddLineaId)" class="btn-press rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-sm hover:bg-slate-50">Limpiar campos</a>
+                                            <a href="@UrlPropia" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">Cancelar</a>
+                                        </div>
+                                    </EditForm>
+                                }
+                            </DocumentoFilaFormulario>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+
+    <DocumentoTotales Totales="@(totales is null ? null : TotalesDocumento.Desde(totales, lineas.Sum(l => l.ImporteDescuentoLinea)))" Titulo="Total a acreditar" />
+
+    @if (!EsPosteada)
+    {
+        <p class="-mt-4 mb-6 px-1 text-xs text-slate-500" data-testid="aviso-importes">Vista previa: los importes definitivos se calculan al postear, descontando lo ya acreditado de la factura.</p>
+
+        <!-- ── Líneas de la factura (acreditables) ── -->
+        <div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden mb-6">
+            <div class="px-6 py-4 border-b border-slate-100">
+                <h2 class="text-sm font-semibold text-slate-700">Líneas de la factura @borrador.FacturaVentaNumero</h2>
+                <p class="mt-1 text-xs text-slate-500">Lo ya acreditado cuenta solo las notas posteadas. Cada línea de la factura se acredita una vez por borrador.</p>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-slate-100 text-sm" data-testid="tabla-acreditables">
+                    <thead class="bg-slate-50">
+                        <tr>
+                            <th scope="col" class="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">#</th>
+                            <th scope="col" class="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Tipo</th>
+                            <th scope="col" class="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Producto / Cuenta</th>
+                            <th scope="col" class="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Descripción</th>
+                            <th scope="col" class="px-4 py-3 text-right text-xs font-semibold text-slate-500 uppercase">Facturada</th>
+                            <th scope="col" class="px-4 py-3 text-right text-xs font-semibold text-slate-500 uppercase">Acreditada</th>
+                            <th scope="col" class="px-4 py-3 text-right text-xs font-semibold text-slate-500 uppercase">Pendiente</th>
+                            <th scope="col" class="px-4 py-3 text-right text-xs font-semibold text-slate-500 uppercase">En este borrador</th>
+                            <th scope="col" class="px-4 py-3 text-right text-xs font-semibold text-slate-500 uppercase">Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-50 bg-white">
+                        @if (acreditables.Count == 0)
+                        {
+                            <tr><td colspan="9" class="px-4 py-8 text-center text-slate-400 text-sm">@(acreditablesCargaFallida ? "No fue posible cargar las líneas de la factura." : "La factura no tiene líneas acreditables.")</td></tr>
+                        }
+                        @foreach (var a in acreditables)
+                        {
+                            <tr @key="a.LineaFacturaVentaId" class="@(a.LineaFacturaVentaId == AddLineaId ? "bg-green-50" : "hover:bg-slate-50")">
+                                <td class="px-4 py-3 text-slate-400 text-xs">@a.NumeroLinea</td>
+                                <td class="px-4 py-3 text-xs text-slate-700">@VentasOpciones.TipoLinea(a.Tipo)</td>
+                                <td class="px-4 py-3 text-xs text-slate-700">@(a.ProductoCodigo ?? a.CuentaContableNumero ?? "—")</td>
+                                <td class="px-4 py-3 text-slate-700">@a.Descripcion</td>
+                                <td class="px-4 py-3 text-right text-slate-700">@Cantidad(a.CantidadFacturada) <span class="text-xs text-slate-400">@a.UnidadMedidaCodigo</span></td>
+                                <td class="px-4 py-3 text-right text-slate-500">@Cantidad(a.CantidadAcreditada)</td>
+                                <td class="px-4 py-3 text-right font-semibold @(a.CantidadPendiente > 0 ? "text-slate-800" : "text-slate-400")">@Cantidad(a.CantidadPendiente)</td>
+                                <td class="px-4 py-3 text-right text-slate-500">@(a.CantidadEnBorrador is { } enBorrador ? Cantidad(enBorrador) : "—")</td>
+                                <td class="px-4 py-3 text-right">
+                                    @if (canAdd && a.LineaNotaId is null && a.CantidadPendiente > 0)
+                                    {
+                                        <a href="@BuildUrl(addLineaId: a.LineaFacturaVentaId)" class="btn-press rounded-lg border border-green-200 bg-green-50 px-2 py-1 text-xs font-semibold text-green-700 hover:bg-green-100" title="Acreditar esta línea">Acreditar</a>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+
+    @if (MuestraDialogoPosteo)
+    {
+        <ConfirmDialog Title="Confirmar posteo de la nota de crédito" Message="Se generará la nota de crédito legal con su número, la devolución de inventario de las líneas marcadas, el movimiento del cliente (aplicado a la factura) y el asiento inverso. Esta acción no se puede deshacer." Variant="success" CancelHref="@UrlPropia">
+            @if (posteoError is not null)
+            {
+                <div class="mb-4" data-testid="errores-posteo"><MessageBox Type="warning" Message="@posteoError" Errors="@posteoErrores" /></div>
+            }
+            <p class="rounded-xl border border-brand-100 bg-brand-50 px-4 py-3 text-sm text-brand-900">@borrador.Numero — factura @borrador.FacturaVentaNumero — @borrador.NombreFacturacion (@lineas.Count línea(s))@(totales is null ? "" : $" · Total {VentasOpciones.Importe(totales.ImporteTotal)}")</p>
+            <EditForm Model="PostearInput" FormName="confirm-postear" OnValidSubmit="PostearAsync" class="mt-4">
+                <button type="submit" class="btn-press rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-700">Sí, postear</button>
+                <a href="@UrlPropia" class="btn-press ml-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-sm hover:bg-slate-50">Cancelar</a>
+            </EditForm>
+        </ConfirmDialog>
+    }
+
+    @if (MuestraDialogoBorrarLinea)
+    {
+        <ConfirmDialog Title="Confirmar eliminación" Message="Esta acción eliminará la línea seleccionada del borrador de nota de crédito." Variant="danger" CancelHref="@UrlPropia">
+            <p class="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-900">@(lineaAEliminar is null ? DeleteLineaId?.ToString() : $"Línea {lineaAEliminar.NumeroLinea} — {VentasOpciones.TipoLinea(lineaAEliminar.Tipo)}: {lineaAEliminar.Descripcion}")</p>
+            <EditForm Model="DeleteInputLinea" FormName="delete-linea" OnValidSubmit="DeleteLineaAsync" class="mt-4">
+                <input type="hidden" name="DeleteInputLinea.Id" value="@DeleteLineaId" />
+                <button type="submit" class="btn-press rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-700">Sí, eliminar</button>
+                <a href="@UrlPropia" class="btn-press ml-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-sm hover:bg-slate-50">Cancelar</a>
+            </EditForm>
+        </ConfirmDialog>
+    }
+
+    @if (MuestraDialogoEliminar)
+    {
+        <ConfirmDialog Title="Eliminar borrador" Message="@($"Se eliminará el borrador {borrador.Numero} con todas sus líneas.")" Variant="danger" CancelHref="@UrlPropia">
+            <EditForm Model="DeleteInput" FormName="delete-borrador-nota" OnValidSubmit="EliminarBorradorAsync" class="mt-4">
+                <button type="submit" class="btn-press rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-700">Sí, eliminar</button>
+                <a href="@UrlPropia" class="btn-press ml-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-sm hover:bg-slate-50">Cancelar</a>
+            </EditForm>
+        </ConfirmDialog>
+    }
+}
+
+@* Formularios de acción que el estado (borrador posteado/eliminado, línea borrada) o el permiso ya no dejan mostrar: EditForm vacío
+   con el MISMO FormName y handler, para que un POST obsoleto, doble o forzado llegue al handler y reciba el mensaje real (404/409/
+   400/403 de la API) en vez del 400 genérico de Blazor (NS-S11c: también en Posteada). La autorización real la hace la API.
+   "guardar-cabecera-nota" no va aquí: DocumentoCabeceraEditable ya lo mantiene siempre en el árbol. *@
+@if (!MuestraFormAgregar)
+{
+    <EditForm Model="AddInput" FormName="add-linea" OnValidSubmit="CreateLineaAsync"></EditForm>
+}
+@if (!MuestraFormModificar)
+{
+    <EditForm Model="UpdateInputLinea" FormName="update-linea" OnValidSubmit="UpdateLineaAsync"></EditForm>
+}
+@if (!MuestraDialogoPosteo)
+{
+    <EditForm Model="PostearInput" FormName="confirm-postear" OnValidSubmit="PostearAsync"></EditForm>
+}
+@if (!MuestraDialogoBorrarLinea)
+{
+    <EditForm Model="DeleteInputLinea" FormName="delete-linea" OnValidSubmit="DeleteLineaAsync"></EditForm>
+}
+@if (!MuestraDialogoEliminar)
+{
+    <EditForm Model="DeleteInput" FormName="delete-borrador-nota" OnValidSubmit="EliminarBorradorAsync"></EditForm>
+}
+
+@code {
+    private const string BorradorNoDisponible = "No se encontró el borrador de nota de crédito: puede haber sido eliminado por otro usuario.";
+    /// <summary>Guarda de los POST sin borrador: si la carga falló (loadError) no se sabe si existe, así que se pide recargar.</summary>
+    private string BorradorNoCargado => loadError is null ? BorradorNoDisponible : "No fue posible cargar el borrador; recargue la página.";
+    private const string InputCss = "block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20";
+
+    /// <summary>Columnas de la tabla editable de líneas (colspan de las filas de alta y edición).</summary>
+    private const int ColumnasTabla = 13;
+
+    [Parameter] public Guid BorradorId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "addLineaId")] private long? AddLineaId { get; set; }
+    [SupplyParameterFromQuery(Name = "editLineaId")] private Guid? EditLineaId { get; set; }
+    [SupplyParameterFromQuery(Name = "deleteLineaId")] private Guid? DeleteLineaId { get; set; }
+    [SupplyParameterFromQuery(Name = "postear")] private bool PostearConfirm { get; set; }
+    [SupplyParameterFromQuery(Name = "eliminar")] private bool EliminarConfirm { get; set; }
+    [SupplyParameterFromQuery(Name = "returnUrl")] private string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromForm(FormName = "guardar-cabecera-nota")] private NotasCreditoVentaBorradores.CabeceraNotaForm? UpdateInput { get; set; }
+    [SupplyParameterFromForm(FormName = "add-linea")] private LineaNotaCreditoForm? AddInput { get; set; }
+    [SupplyParameterFromForm(FormName = "update-linea")] private LineaNotaCreditoForm? UpdateInputLinea { get; set; }
+    [SupplyParameterFromForm(FormName = "delete-linea")] private DeleteLineaForm? DeleteInputLinea { get; set; }
+    [SupplyParameterFromForm(FormName = "confirm-postear")] private AccionForm? PostearInput { get; set; }
+    [SupplyParameterFromForm(FormName = "delete-borrador-nota")] private AccionForm? DeleteInput { get; set; }
+
+    private string UrlBase => $"/notas-credito-venta/borradores/{BorradorId}";
+
+    /// <summary>Esta página sin acciones transitorias, conservando el returnUrl (Cancelar de los diálogos y destinos ?ok=).</summary>
+    private string UrlPropia => BuildUrl();
+    private string Volver => RetornoLocal.Volver(ReturnUrl, "/notas-credito-venta/borradores");
+    private string? FacturaHref => borrador is null ? null : $"/facturas-venta/{Uri.EscapeDataString(borrador.FacturaVentaNumero)}";
+    private static string NotaHref(string numero) => $"/notas-credito-venta/{Uri.EscapeDataString(numero)}";
+
+    private bool EsPosteada => borrador?.Estado == EstadoNotaCreditoBorrador.Posteada;
+
+    // Qué formularios de acción están visibles (el resto se mantiene vacío en el árbol, ver el final del marcado).
+    private bool MuestraFormCabecera => borrador is not null && canModify && !EsPosteada;
+
+    private bool MuestraFormAgregar => borrador is not null && canAdd && !EsPosteada && AddLineaId.HasValue && lineaAAgregar is not null;
+
+    private bool MuestraFormModificar => borrador is not null && canModify && !EsPosteada && EditLineaId.HasValue && lineaAEditar is not null;
+
+    private bool MuestraDialogoPosteo => borrador is not null && PostearConfirm && canModify && !EsPosteada;
+
+    private bool MuestraDialogoBorrarLinea => borrador is not null && DeleteLineaId.HasValue && canDelete && !EsPosteada;
+
+    private bool PuedeEliminar => borrador is not null && canDelete && !EsPosteada;
+
+    private bool MuestraDialogoEliminar => EliminarConfirm && PuedeEliminar;
+
+    private IReadOnlyList<Miga> Migas =>
+        [new("Facturación", "/modulos/facturacion"), new("Borradores de nota de crédito", Volver), new(borrador?.Numero ?? "Borrador")];
+
+    private IReadOnlyList<AccionPagina> VerDocumento => borrador is null ? [] :
+    [
+        new("Factura", IconosModulo.Documento, _ => FacturaHref!, ApplicationPolicies.CanConsult, RequiereSeleccion: true),
+        new("Cliente", IconosModulo.Persona, _ => $"/clientes/{borrador.SocioNegocioId}", ApplicationPolicies.CanConsult, RequiereSeleccion: true),
+    ];
+
+    /// <summary>Cabecera en solo lectura (Posteada o sin permiso de modificar); la serie, con CamposDocumento.Series (I3).</summary>
+    private IReadOnlyList<CampoDocumento> CamposCabecera => borrador is null ? [] :
+    [
+        new("Factura", borrador.FacturaVentaNumero, FacturaHref,
+            $"Reg. {EntradaFecha.Formatear(borrador.FacturaFechaRegistro)} · Total {VentasOpciones.Importe(borrador.FacturaImporteTotal)}"),
+        new("Facturar a", $"{borrador.SocioNegocioFacturarACodigo} — {borrador.NombreFacturacion}", $"/clientes/{borrador.SocioNegocioFacturarAId}",
+            $"{borrador.RazonSocialFacturacion} {borrador.NumeroDocumentoFiscal}".Trim()),
+        new("Fechas", $"Reg. {EntradaFecha.Formatear(borrador.FechaRegistro)} · Doc. {EntradaFecha.Formatear(borrador.FechaDocumento)}"),
+        new("CxC / Moneda", $"{borrador.CuentaCxCNumero ?? "—"} · {borrador.Moneda}"),
+        CamposDocumento.Series(borrador.SerieRegistroCodigo, EsPosteada ? null : proximo),
+        .. EsPosteada && borrador.NotaCreditoVentaNumero is { } nota
+            ? new[] { new CampoDocumento("Nota de crédito", nota, NotaHref(nota)) }
+            : [],
+        new("Descripción", string.IsNullOrWhiteSpace(borrador.Descripcion) ? "—" : borrador.Descripcion, Ancho: true),
+    ];
+
+    private NotaCreditoVentaBorradorResponse? borrador;
+    private IReadOnlyList<LineaNotaCreditoVentaBorradorResponse> lineas = [];
+    private IReadOnlyList<LineaFacturaAcreditableResponse> acreditables = [];
+    private bool acreditablesCargaFallida;
+    private TotalesFactura? totales;
+    private string? loadError;
+    private string? message;
+    private string messageType = "info";
+    private IReadOnlyList<string> errores = [];
+    private string? posteoError;
+    private IReadOnlyList<string> posteoErrores = [];
+
+    private PermisosPagina? permisos;
+    private OpcionesCargadas<SerieResponse> seriesRegistro = OpcionesCargadas<SerieResponse>.SinCargar;
+    private ProximoVista? proximo;
+
+    private LineaFacturaAcreditableResponse? lineaAAgregar;
+    private LineaNotaCreditoVentaBorradorResponse? lineaAEditar;
+    private LineaNotaCreditoVentaBorradorResponse? lineaAEliminar;
+
+    private bool canAdd;
+    private bool canModify;
+    private bool canDelete;
+
+    [CascadingParameter] private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Modelos antes del primer await: el primer render no puede encontrarlos en null.
+        var addNuevo = AddInput is null;
+        UpdateInput ??= new();
+        AddInput ??= new();
+        UpdateInputLinea ??= new();
+        DeleteInputLinea ??= new();
+        PostearInput ??= new();
+        DeleteInput ??= new();
+
+        permisos = await PermisosPagina.CargarAsync(AuthorizationService, AuthenticationStateTask);
+        (canAdd, canModify, canDelete) = (permisos.CanAdd, permisos.CanModify, permisos.CanDelete);
+
+        try
+        {
+            borrador = await NotaApiClient.GetBorradorAsync(BorradorId);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not load borrador de nota {Id}.", BorradorId);
+            loadError = "No fue posible cargar el borrador de nota de crédito.";
+            return;
+        }
+
+        if (borrador is null)
+        {
+            return;
+        }
+
+        try
+        {
+            lineas = await NotaApiClient.ListLineasAsync(BorradorId) ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not load líneas of borrador de nota {Id}.", BorradorId);
+            Show("danger", "No fue posible cargar las líneas del borrador.");
+        }
+
+        // Posteada: solo lectura, sin líneas acreditables ni próximo número.
+        if (!EsPosteada)
+        {
+            try
+            {
+                acreditables = await NotaApiClient.ListLineasAcreditablesAsync(BorradorId) ?? [];
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Could not load líneas acreditables of borrador de nota {Id}.", BorradorId);
+                acreditablesCargaFallida = true;
+            }
+        }
+
+        try
+        {
+            totales = await NotaApiClient.GetTotalesAsync(BorradorId);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not load totales of borrador de nota {Id}.", BorradorId);
+        }
+
+        if (!EsPosteada)
+        {
+            proximo = await SeriesOpciones.ProximoAsync(SerieApiClient, borrador.SerieRegistroId, Logger);
+        }
+
+        if (MuestraFormCabecera)
+        {
+            seriesRegistro = await SeriesOpciones.ActivasAsync(SerieApiClient, TipoDocumentoSerie.NotaCreditoVenta, Logger);
+            // Solo se rellena con lo guardado cuando NO llegó el formulario de la cabecera (Xmin = 0).
+            if (UpdateInput.Xmin == 0)
+            {
+                UpdateInput.FechaRegistroTexto = EntradaFecha.Formatear(borrador.FechaRegistro);
+                UpdateInput.FechaDocumentoTexto = EntradaFecha.Formatear(borrador.FechaDocumento);
+                UpdateInput.Descripcion = borrador.Descripcion;
+                UpdateInput.SerieRegistroId = borrador.SerieRegistroId;
+                UpdateInput.Xmin = borrador.Xmin;
+            }
+        }
+
+        if (Ok is not null)
+        {
+            (messageType, message) = Ok switch
+            {
+                "creado" => ("success", "Borrador de nota de crédito creado. Elija las líneas de la factura a acreditar."),
+                "modificado" => ("success", "Cabecera guardada."),
+                "linea_creada" => ("success", "Línea agregada satisfactoriamente."),
+                "linea_modificada" => ("success", "Línea modificada satisfactoriamente."),
+                "linea_eliminada" => ("success", "Línea eliminada satisfactoriamente."),
+                _ => ("info", null)
+            };
+        }
+
+        if (AddLineaId is { } addLineaId)
+        {
+            lineaAAgregar = acreditables.FirstOrDefault(a => a.LineaFacturaVentaId == addLineaId);
+            // En un GET se propone lo pendiente de la línea; en un POST se conserva lo tecleado.
+            if (lineaAAgregar is not null && addNuevo)
+            {
+                AddInput.LineaFacturaVentaId = lineaAAgregar.LineaFacturaVentaId;
+                AddInput.CantidadTexto = Cantidad(lineaAAgregar.CantidadPendiente);
+            }
+        }
+
+        if (DeleteLineaId.HasValue && canDelete)
+        {
+            lineaAEliminar = lineas.FirstOrDefault(x => x.Id == DeleteLineaId.Value);
+        }
+
+        if (EditLineaId.HasValue && !EsPosteada)
+        {
+            lineaAEditar = lineas.FirstOrDefault(x => x.Id == EditLineaId.Value);
+            if (lineaAEditar is null)
+            {
+                try { lineaAEditar = await NotaApiClient.GetLineaAsync(EditLineaId.Value); }
+                catch (Exception ex) { Logger.LogWarning(ex, "Could not load línea de nota {Id}.", EditLineaId); }
+            }
+
+            // Solo se rellena con lo guardado cuando NO llegó un formulario de modificación (Xmin = 0).
+            if (lineaAEditar is not null && UpdateInputLinea.Xmin == 0)
+            {
+                UpdateInputLinea.CantidadTexto = Cantidad(lineaAEditar.Cantidad);
+                UpdateInputLinea.DevolverInventario = lineaAEditar.DevolverInventario;
+                UpdateInputLinea.Xmin = lineaAEditar.Xmin;
+            }
+        }
+    }
+
+    /// <summary>Fila de edición de una línea dentro de la tabla (NS17): el EditForm update-linea en una única celda.</summary>
+    private RenderFragment FilaEdicion(LineaNotaCreditoVentaBorradorResponse linea) => __builder =>
+    {
+        <DocumentoFilaFormulario Variante="VarianteFilaFormulario.Edicion" Columnas="ColumnasTabla">
+            <p class="mb-3 text-sm font-bold text-amber-800">Modificar línea @linea.NumeroLinea</p>
+            <EditForm Model="UpdateInputLinea" FormName="update-linea" OnValidSubmit="UpdateLineaAsync" Enhance="true">
+                <DataAnnotationsValidator />
+                <input type="hidden" name="UpdateInputLinea.Xmin" value="@UpdateInputLinea!.Xmin" />
+                @CamposLinea(UpdateInputLinea, "UpdateInputLinea", linea.Tipo, $"{linea.ProductoCodigo ?? linea.CuentaContableNumero} — {linea.Descripcion}", linea.CantidadFacturada - linea.CantidadAcreditada, linea.UnidadMedidaCodigo)
+                <div class="mt-5 flex items-center gap-3">
+                    <button type="submit" class="btn-press rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-600 shadow-sm">Guardar cambios</button>
+                    <a href="@BuildUrl(editLineaId: EditLineaId)" class="btn-press rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-sm hover:bg-slate-50">Limpiar campos</a>
+                    <a href="@UrlPropia" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">Cancelar</a>
+                </div>
+            </EditForm>
+        </DocumentoFilaFormulario>
+    };
+
+    private RenderFragment CamposLinea(LineaNotaCreditoForm model, string prefix, TipoLineaFactura tipo, string etiqueta, decimal pendiente, string? unidad) => __builder =>
+    {
+        <p class="mb-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+            @VentasOpciones.TipoLinea(tipo): <span class="font-semibold">@etiqueta</span>
+            <span class="text-xs text-slate-400">· Pendiente de acreditar: @Cantidad(pendiente) @unidad</span>
+        </p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1" for="@($"{prefix}_CantidadTexto")">Cantidad <span class="text-red-500">*</span></label>
+                <input id="@($"{prefix}_CantidadTexto")" type="text" inputmode="decimal" name="@($"{prefix}.CantidadTexto")" value="@model.CantidadTexto" class="@InputCss" />
+                <ValidationMessage For="() => model.CantidadTexto" />
+                <p class="mt-1 text-xs text-slate-400">En la unidad de la factura (@unidad); como máximo lo pendiente.</p>
+            </div>
+            @if (tipo == TipoLineaFactura.Producto)
+            {
+                <div class="flex items-end">
+                    <label class="inline-flex items-center gap-2 text-sm text-slate-700" for="@($"{prefix}_DevolverInventario")">
+                        <input id="@($"{prefix}_DevolverInventario")" type="checkbox" name="@($"{prefix}.DevolverInventario")" value="true" checked="@model.DevolverInventario" class="rounded border-slate-300" />
+                        Devolver al inventario (al costo de la venta)
+                    </label>
+                </div>
+            }
+        </div>
+    };
+
+    private async Task GuardarCabeceraAsync()
+    {
+        if (borrador is null)
+        {
+            Show(loadError is null ? "warning" : "danger", BorradorNoCargado);
+            return;
+        }
+
+        // Sin permiso o con el borrador ya posteado el formulario está vacío en el árbol: el POST (forzado u obsoleto) va a la API
+        // igualmente y la página muestra su mensaje real (403/409/400; Review Focus 5).
+        var f = UpdateInput!;
+        var input = new NotaCreditoCabeceraInput(f.FechaRegistro, f.FechaDocumento, f.Descripcion?.Trim() ?? string.Empty, f.SerieRegistroId);
+        await EjecutarAsync(() => NotaApiClient.UpdateBorradorAsync(BorradorId, input, f.Xmin), "modificado", "No fue posible guardar la cabecera.");
+    }
+
+    private async Task CreateLineaAsync()
+    {
+        if (borrador is null)
+        {
+            Show(loadError is null ? "warning" : "danger", BorradorNoCargado);
+            return;
+        }
+
+        var f = AddInput!;
+        if (EsPosteada)
+        {
+            // POST obsoleto sobre un borrador ya posteado (Review Focus 5): va a la API, que responde con su conflicto real (409).
+            await EjecutarAsync(
+                () => NotaApiClient.CreateLineaAsync(BorradorId, f.LineaFacturaVentaId, f.Cantidad, f.DevolverInventario),
+                "linea_creada", "No fue posible agregar la línea.");
+            return;
+        }
+
+        if (f.LineaFacturaVentaId == 0)
+        {
+            Show("warning", "Seleccione primero la línea de la factura a acreditar.");
+            return;
+        }
+
+        await EjecutarAsync(
+            () => NotaApiClient.CreateLineaAsync(BorradorId, f.LineaFacturaVentaId, f.Cantidad, f.DevolverInventario),
+            "linea_creada", "No fue posible agregar la línea.");
+    }
+
+    private async Task UpdateLineaAsync()
+    {
+        if (borrador is null)
+        {
+            Show(loadError is null ? "warning" : "danger", BorradorNoCargado);
+            return;
+        }
+
+        var f = UpdateInputLinea!;
+        if (EsPosteada && EditLineaId is { } lineaObsoleta)
+        {
+            // POST obsoleto sobre un borrador ya posteado (Review Focus 5): va a la API, que responde con su conflicto real (409).
+            await EjecutarAsync(
+                () => NotaApiClient.UpdateLineaAsync(lineaObsoleta, f.Cantidad, f.DevolverInventario, f.Xmin),
+                "linea_modificada", "No fue posible modificar la línea.");
+            return;
+        }
+
+        if (!EditLineaId.HasValue)
+        {
+            Show("warning", "Seleccione primero una línea a modificar.");
+            return;
+        }
+
+        await EjecutarAsync(
+            () => NotaApiClient.UpdateLineaAsync(EditLineaId.Value, f.Cantidad, f.DevolverInventario, f.Xmin),
+            "linea_modificada", "No fue posible modificar la línea.");
+    }
+
+    private async Task DeleteLineaAsync() =>
+        await EjecutarAsync(() => NotaApiClient.DeleteLineaAsync(DeleteInputLinea!.Id), "linea_eliminada", "No fue posible eliminar la línea.");
+
+    private async Task EliminarBorradorAsync()
+    {
+        // R17: la navegación va FUERA del try (NavigateTo puede lanzar NavigationException y el catch se la tragaría).
+        string? destino = null;
+        try
+        {
+            var result = await NotaApiClient.DeleteBorradorAsync(BorradorId);
+            if (result.Succeeded)
+            {
+                destino = RetornoLocal.ConParametro(Volver, "ok", "eliminado");
+            }
+            else
+            {
+                errores = result.Errors ?? [];
+                Show("warning", result.Message);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not delete borrador de nota {Id}.", BorradorId);
+            Show("danger", "No fue posible eliminar el borrador.");
+        }
+
+        if (destino is not null)
+        {
+            Nav.NavigateTo(destino);
+        }
+    }
+
+    private async Task PostearAsync()
+    {
+        // R17: el destino se calcula dentro del try y se navega DESPUÉS del try/catch.
+        string? destino = null;
+        try
+        {
+            var result = await NotaApiClient.PostearAsync(BorradorId);
+            if (result.Succeeded)
+            {
+                var r = result.Valor!;
+                // El registro contable lo lee la nota del documento. El aviso de numeración (número de aviso de la serie alcanzado,
+                // NS4) lo muestra la nota posteada solo si conserva la forma que genera el posteo (CalculoNumeroSerie.EsTextoAviso).
+                var aviso = r.AvisoNumeracion is { } textoAviso ? $"&aviso={Uri.EscapeDataString(textoAviso)}" : string.Empty;
+                destino = $"{NotaHref(r.Numero)}?ok=posteada&aplicado={r.ImporteAplicado.ToString("0.00", CultureInfo.InvariantCulture)}{aviso}";
+            }
+            else
+            {
+                posteoErrores = result.Errors ?? [];
+                posteoError = result.Message;
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not postear borrador de nota {Id}.", BorradorId);
+            posteoError = "No fue posible postear la nota de crédito.";
+        }
+
+        if (destino is not null)
+        {
+            Nav.NavigateTo(destino);
+        }
+    }
+
+    private async Task EjecutarAsync<T>(Func<Task<VentaOperationResult<T>>> operacion, string ok, string mensajeFallo)
+    {
+        // R17: el destino se calcula dentro del try y se navega DESPUÉS del try/catch.
+        string? destino = null;
+        try
+        {
+            var result = await operacion();
+            if (result.Succeeded)
+            {
+                destino = RetornoLocal.ConParametro(UrlPropia, "ok", ok);
+            }
+            else
+            {
+                errores = result.Errors ?? [];
+                Show("warning", result.Message);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Borrador de nota {Id}: {Mensaje}", BorradorId, mensajeFallo);
+            Show("danger", mensajeFallo);
+        }
+
+        if (destino is not null)
+        {
+            Nav.NavigateTo(destino);
+        }
+    }
+
+    private string BuildUrl(long? addLineaId = null, Guid? editLineaId = null, Guid? deleteLineaId = null, bool? postear = null, bool? eliminar = null)
+    {
+        var parameters = new List<string>();
+        if (addLineaId.HasValue) parameters.Add($"addLineaId={addLineaId.Value}");
+        if (editLineaId.HasValue) parameters.Add($"editLineaId={editLineaId.Value}");
+        if (deleteLineaId.HasValue) parameters.Add($"deleteLineaId={deleteLineaId.Value}");
+        if (postear == true) parameters.Add("postear=true");
+        if (eliminar == true) parameters.Add("eliminar=true");
+        // La vuelta (returnUrl, validada: solo rutas locales) acompaña a todas las URL de la página (como en el borrador de factura).
+        if (!string.IsNullOrWhiteSpace(ReturnUrl)) parameters.Add($"returnUrl={Uri.EscapeDataString(Volver)}");
+        return parameters.Count == 0 ? UrlBase : $"{UrlBase}?{string.Join("&", parameters)}";
+    }
+
+    private static string Cantidad(decimal valor) => valor.ToString("0.######", CultureInfo.InvariantCulture);
+
+    private void Show(string type, string? text) { messageType = type; message = text; }
+
+    public sealed class DeleteLineaForm
+    {
+        public Guid Id { get; set; }
+    }
+
+    public sealed class AccionForm
+    {
+    }
+}

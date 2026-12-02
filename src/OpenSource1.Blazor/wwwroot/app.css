@@ -1,0 +1,371 @@
+/*
+Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
+
+All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
+*/
+/* ===================================================
+   app.css  –  overrides mínimos sobre Tailwind
+   ui.css se compila localmente y contiene el reset y las utilidades.
+   =================================================== */
+
+/* Blazor form-validation state colors */
+.valid.modified:not([type="checkbox"]) {
+    outline: 2px solid #16a34a;
+    outline-offset: 0;
+}
+
+.invalid {
+    outline: 2px solid #dc2626;
+    outline-offset: 0;
+}
+
+.validation-message {
+    color: #dc2626;
+    font-size: 0.8125rem;
+    margin-top: 0.25rem;
+    display: block;
+}
+
+/* Barra de progreso de navegación (Fix-Features A6): solo aparece si la navegación tarda > 150 ms (app.interactions.js),
+   2 px y color de marca atenuado para no producir un destello azul en navegaciones rápidas. */
+.blazor-loading-bar {
+    height: 2px;
+    background: rgba(86, 127, 255, 0.55);
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 9999;
+    transition: width 0.2s ease;
+    pointer-events: none;
+}
+
+/* Shared SSR UI motion */
+.btn-press {
+    transition: transform 140ms ease, background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.btn-press:hover {
+    transform: translateY(-1px);
+}
+
+.btn-press:active {
+    transform: translateY(0) scale(0.96);
+}
+
+.confirm-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: rgba(15, 23, 42, 0.55);
+    backdrop-filter: blur(6px);
+}
+
+.confirm-panel {
+    width: min(100%, 34rem);
+    overflow: hidden;
+    border-radius: 1rem;
+    background: #fff;
+    box-shadow: 0 25px 60px rgba(15, 23, 42, 0.28);
+}
+
+.dark .confirm-panel {
+    background: #1e293b;
+}
+
+.confirm-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    border-bottom-width: 1px;
+    padding: 1rem 1.5rem;
+}
+
+.confirm-icon {
+    display: inline-flex;
+    width: 2.25rem;
+    height: 2.25rem;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+}
+
+.confirm-close {
+    display: inline-flex;
+    width: 1.9rem;
+    height: 1.9rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.6rem;
+    color: #64748b;
+}
+
+.confirm-close:hover {
+    background: rgba(148, 163, 184, 0.16);
+    color: #334155;
+}
+
+.dark .confirm-close {
+    color: #94a3b8;
+}
+
+.dark .confirm-close:hover {
+    background: rgba(148, 163, 184, 0.16);
+    color: #e2e8f0;
+}
+
+.animate-fade-in {
+    animation: fade-in 180ms ease-out both;
+}
+
+.animate-modal-in {
+    animation: modal-in 210ms cubic-bezier(.16, 1, .3, 1) both;
+}
+
+.animate-slide-up {
+    animation: slide-up 220ms ease-out both;
+}
+
+.action-feedback {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    border-width: 1px;
+    border-radius: 1rem;
+    padding: 0.9rem 1rem;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.08);
+    animation: action-complete 520ms cubic-bezier(.16, 1, .3, 1) both;
+}
+
+.action-feedback-icon {
+    display: inline-flex;
+    width: 2.5rem;
+    height: 2.5rem;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    animation: success-pop 520ms cubic-bezier(.16, 1, .3, 1) both;
+}
+
+.action-checkmark {
+    stroke-dasharray: 30;
+    stroke-dashoffset: 30;
+    animation: draw-check 520ms ease-out 120ms forwards;
+}
+
+.global-loading-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: rgba(248, 250, 252, 0.72);
+    backdrop-filter: blur(4px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 160ms ease;
+}
+
+.global-loading-overlay.is-visible {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.global-loading-card {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 1rem;
+    background: white;
+    padding: 1rem 1.15rem;
+    box-shadow: 0 22px 45px rgba(15, 23, 42, 0.18);
+    transform: translateY(8px) scale(.98);
+    transition: transform 160ms ease;
+}
+
+.global-loading-overlay.is-visible .global-loading-card {
+    transform: translateY(0) scale(1);
+}
+
+.global-spinner {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 9999px;
+    border: 3px solid #dbeafe;
+    border-top-color: #2155d9;
+    animation: spin 760ms linear infinite;
+}
+
+.is-loading {
+    position: relative;
+    pointer-events: none;
+    opacity: .78;
+}
+
+@keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes modal-in {
+    from { opacity: 0; transform: translateY(14px) scale(.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes slide-up {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes action-complete {
+    0% { opacity: 0; transform: translateY(-8px) scale(.98); }
+    65% { opacity: 1; transform: translateY(0) scale(1.01); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes success-pop {
+    0% { transform: scale(.7); }
+    70% { transform: scale(1.08); }
+    100% { transform: scale(1); }
+}
+
+@keyframes draw-check {
+    to { stroke-dashoffset: 0; }
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+/* ── Fila seleccionable (Fix-Features B1, R13) ───────────────────────────────────────────────────────────
+   <tr class="fila-seleccionable"> + <SeleccionFila> (enlace .seleccion-fila-enlace en la primera celda): el ::after
+   del enlace cubre la fila entera, así que un clic en cualquier celda selecciona. Los controles propios de la fila
+   quedan por encima sin marcarlos a mano. */
+.fila-seleccionable {
+    position: relative;
+}
+
+.fila-seleccionable .seleccion-fila-enlace::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+}
+
+.fila-seleccionable :is(a, button, input, select, textarea, label, form, summary, details):not(.seleccion-fila-enlace) {
+    position: relative;
+    z-index: 1;
+}
+
+/* Un menú <details> abierto dentro de la fila debe quedar sobre los controles (z-index 1) de las filas siguientes. */
+.fila-seleccionable details[open] {
+    z-index: 20;
+}
+
+/* Local assets and SSR shell: preserve keyboard focus without decorative heading boxes. */
+html :is(a,button,input,select,textarea,summary,[tabindex]:not([tabindex="-1"])):focus-visible {
+    outline: 2px solid var(--ax-color-brand, #2155d9);
+    outline-offset: 3px;
+}
+html.dark :is(a,button,input,select,textarea,summary,[tabindex]:not([tabindex="-1"])):focus-visible {
+    outline-color: #93c5fd;
+}
+main:focus, main h1:focus { outline: none; }
+[data-ax-main-shell] { min-height: 100dvh; }
+.ax-skip-link {
+    position: fixed; left: 1rem; top: .75rem; z-index: 100;
+    padding: .75rem 1rem; border-radius: .5rem;
+    color: #fff; background: #2155d9; transform: translateY(-160%);
+}
+.ax-skip-link:focus { transform: none; }
+body.ax-drawer-open { overflow: hidden; }
+@media (min-width: 1024px) {
+    html[data-ax-sidebar="collapsed"] [data-ax-sidebar-panel] { transform: translateX(-100%); }
+    html[data-ax-sidebar="expanded"] [data-ax-sidebar-panel] { transform: translateX(0); }
+    html[data-ax-sidebar="collapsed"] [data-ax-main-shell] { padding-left: 0; }
+    html[data-ax-sidebar="expanded"] [data-ax-main-shell] { padding-left: 16rem; }
+    html[data-ax-sidebar="expanded"] [data-ax-sidebar-reopen] { display: none; }
+    html[data-ax-sidebar="collapsed"] [data-ax-sidebar-reopen] { display: flex; }
+}
+/* Native pickers follow the selected theme. Control boundaries remain visible on
+   the actual neutral surfaces without darkening decorative table/card borders. */
+html { color-scheme: light; --ax-color-control-border: #64748b; }
+html.dark { color-scheme: dark; --ax-color-control-border: #94a3b8; }
+html :is(input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea) {
+    border-color: var(--ax-color-control-border);
+}
+/* ERP density stays local to tables; primary form/toolbar actions remain touchable. */
+.btn-press { min-height: 44px; }
+[data-testid="guardar"], [data-testid="cancelar"], [data-testid="limpiar"] {
+    display: inline-flex; align-items: center; justify-content: center;
+}
+.confirm-close { min-width: 44px; min-height: 44px; }
+table, [data-testid="totales"] { font-variant-numeric: tabular-nums; }
+/* Fit totals to their available content width, not the viewport breakpoint.
+   The tax table keeps every financial column in an independently scrollable,
+   keyboard-named region; summary labels/amounts may wrap onto separate rows. */
+.ax-document-totals-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+}
+.ax-document-totals-tax { min-width: 0; overflow-x: auto; }
+.ax-document-totals-tax :is(th,td) { padding-inline: .5rem; white-space: nowrap; }
+.ax-document-totals-summary { min-width: 0; }
+.ax-document-totals-summary > div { flex-wrap: wrap; column-gap: 1rem; row-gap: .5rem; align-items: baseline; }
+.ax-document-totals-summary dt { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
+.ax-document-totals-summary dd { flex: 0 0 auto; margin-left: auto; white-space: nowrap; }
+/* Older document views use the same light utility palette without per-node dark
+   variants. Normalize those neutral surfaces/texts together, not text alone. */
+html.dark :is(.bg-white,.bg-slate-50,.bg-slate-100) { background-color: var(--ax-color-surface); }
+html.dark :is(.bg-slate-200,[class~="bg-slate-50/60"],[class~="bg-slate-50/70"]) { background-color: #1e293b; }
+html.dark :is([class~="hover:bg-slate-50"],[class~="hover:bg-slate-100"]):hover { background-color: #1e293b; }
+/* Keep brand foreground/background pairs together: a dark link needs a light
+   blue, and a tinted brand badge must not retain its pale light-theme surface. */
+html.dark :is(.text-brand-600,.text-brand-700,.text-brand-800,.text-brand-900) { color: #bfdbfe; }
+html.dark .bg-brand-50 { background-color: #172554; }
+html.dark .bg-brand-100, html.dark [class~="hover:bg-brand-100"]:hover { background-color: #1e3a8a; }
+html.dark [class~="hover:text-brand-600"]:hover { color: #bfdbfe; }
+html :is(input,textarea)::placeholder { color: var(--ax-color-muted); opacity: 1; }
+html.dark :is(.text-slate-600,.text-slate-700,.text-slate-800,.text-slate-900) { color: #f1f5f9; }
+/* Muted content is still content. Stronger than utility dark variants, no brand change. */
+html:not(.dark) :is(.text-slate-400,.text-gray-400) { color: #475569; }
+html.dark :is(.text-slate-400,.text-slate-500,.text-gray-400,.text-gray-500,
+    [class~="dark:text-slate-500"],[class~="dark:text-slate-400"]) { color: #cbd5e1; }
+html.dark .validation-message { color: #fca5a5; }
+/* Alta/Edición are semantic tints, not neutral alpha surfaces. Keep their
+   background, headings, controls and validation readable as a pair. */
+html.dark [data-testid="fila-nueva"] > td { background-color: #102b24; }
+html.dark [data-testid="fila-edicion"] > td { background-color: #302519; }
+html.dark :is([data-testid="fila-nueva"],[data-testid="fila-edicion"]) :is(.text-green-700,.text-green-800) { color: #bbf7d0; }
+html.dark :is([data-testid="fila-nueva"],[data-testid="fila-edicion"]) .text-amber-800 { color: #fde68a; }
+html.dark :is([data-testid="fila-nueva"],[data-testid="fila-edicion"]) [class~="hover:bg-green-50"]:hover { background-color: #14532d; }
+:is([data-testid="fila-nueva"],[data-testid="fila-edicion"]) .bg-green-600 { background-color: #166534; color: #fff; }
+:is([data-testid="fila-nueva"],[data-testid="fila-edicion"]) [class~="hover:bg-green-700"]:hover { background-color: #14532d; }
+:is([data-testid="fila-nueva"],[data-testid="fila-edicion"]) .bg-amber-500 { background-color: #92400e; color: #fff; }
+:is([data-testid="fila-nueva"],[data-testid="fila-edicion"]) [class~="hover:bg-amber-600"]:hover { background-color: #78350f; }
+.ax-error-summary {
+    margin-bottom: 1.5rem; padding: 1rem; border: 2px solid #b91c1c;
+    border-radius: var(--ax-radius-control); color: #991b1b; background: #fef2f2;
+}
+.ax-error-summary p { font-weight: 700; }
+.ax-error-summary ul { padding-left: 1.25rem; list-style: disc; }
+.ax-error-summary a { text-decoration: underline; text-underline-offset: .15em; }
+html.dark .ax-error-summary { color: #fecaca; background: #450a0a; border-color: #fca5a5; }
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0ms !important;
+        scroll-behavior: auto !important;
+    }
+    .btn-press:hover, .btn-press:active { transform: none !important; }
+}
+

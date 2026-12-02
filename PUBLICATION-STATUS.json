@@ -1,0 +1,13 @@
+{
+  "phase": "PREPARED_SANITIZED_SOURCE_NOT_YET_COMMITTED_OR_PUSHED",
+  "sourceCandidateBase": "f82ae237e9409ed02f3ab276661abe2698678057",
+  "sourceGitBranch": null,
+  "sourcePublicCommit": null,
+  "registrySixImagesPublished": false,
+  "tailnetDeploymentClaimedAtPackaging": false,
+  "formalT6Accepted": false,
+  "formalT7Accepted": false,
+  "backupRestoreClaimed": false,
+  "retentionRequirement": "Each deployed version remains public during deployment and at least twelve months after cessation; preserve explicit source and notices.",
+  "retentionCustodian": "RainieryPeniaJrg/OpenSource1 owner"
+}

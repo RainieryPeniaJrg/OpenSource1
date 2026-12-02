@@ -1,0 +1,200 @@
+@*
+Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
+
+All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
+*@
+@inherits LayoutComponentBase
+@inject IHttpContextAccessor HttpContextAccessor
+
+<a href="@SkipContentHref" class="ax-skip-link">Saltar al contenido</a>
+
+<!-- ====== SIDEBAR TOGGLE (solo controla el drawer en móvil, vía CSS puro) ====== -->
+<input type="checkbox" id="sidebar-toggle" class="peer hidden" aria-hidden="true" />
+
+<!-- ====== BARRA SUPERIOR (solo móvil/tablet) ====== -->
+<header data-ax-mobile-header class="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur lg:hidden dark:border-slate-700 dark:bg-slate-900/95">
+    <button type="button" data-ax-drawer-toggle aria-expanded="false" aria-controls="axion-sidebar" class="flex size-9 cursor-pointer items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800" aria-label="Abrir menú de navegación">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="size-5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5M3.75 17.25h16.5" />
+        </svg>
+    </button>
+    <NavLink href="" Match="NavLinkMatch.All" class="flex items-center gap-2">
+        <div class="flex size-8 items-center justify-center rounded-lg bg-brand-600">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="white" class="size-4">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 21h19.5m-18-18v18m10.5-18v18m6-13.5V21M6.75 6.75h.75m-.75 3h.75m-.75 3h.75m3-6h.75m-.75 3h.75m-.75 3h.75M6.75 21v-3.375c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21M3 3h12m-.75 4.5H21m-3.75 3.75h.008v.008h-.008v-.008Zm0 3h.008v.008h-.008v-.008Zm0 3h.008v.008h-.008v-.008Z" />
+            </svg>
+        </div>
+        <span class="text-sm font-extrabold text-slate-900 dark:text-slate-100">AxionERP</span>
+    </NavLink>
+    <span class="size-9" aria-hidden="true"></span>
+</header>
+
+<!-- ====== FONDO OSCURO (solo móvil, cierra el drawer al tocarlo) ====== -->
+<button type="button" data-ax-drawer-close class="fixed inset-0 z-40 hidden bg-slate-900/50 peer-checked:block lg:hidden" aria-hidden="true" tabindex="-1"></button>
+
+<!-- ====== SIDEBAR ====== -->
+<aside id="axion-sidebar" data-ax-sidebar-panel aria-label="Menú principal" class="fixed inset-y-0 left-0 z-50 flex w-72 -translate-x-full flex-col bg-white transition-transform duration-200 ease-out peer-checked:translate-x-0 lg:w-64 border-r border-slate-200 dark:border-slate-700 dark:bg-slate-900 @(SidebarCollapsed ? "" : "lg:translate-x-0")">
+
+    <!-- Brand -->
+    <div class="flex items-center justify-between gap-2.5 border-b border-slate-100 px-5 py-5 dark:border-slate-800">
+        <NavLink href="" Match="NavLinkMatch.All" class="flex items-center gap-2.5 group min-w-0">
+            <div class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-600 shadow-md transition-colors group-hover:bg-brand-700">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="white" class="size-5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 21h19.5m-18-18v18m10.5-18v18m6-13.5V21M6.75 6.75h.75m-.75 3h.75m-.75 3h.75m3-6h.75m-.75 3h.75m-.75 3h.75M6.75 21v-3.375c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21M3 3h12m-.75 4.5H21m-3.75 3.75h.008v.008h-.008v-.008Zm0 3h.008v.008h-.008v-.008Zm0 3h.008v.008h-.008v-.008Z" />
+                </svg>
+            </div>
+            <div class="min-w-0 leading-tight">
+                <span class="block truncate text-base font-extrabold tracking-tight text-slate-900 transition-colors group-hover:text-brand-600 dark:text-slate-100">AxionERP</span>
+                <span class="block truncate text-[10px] font-medium uppercase tracking-wide text-slate-400">Gestión Empresarial</span>
+            </div>
+        </NavLink>
+        <button type="button" data-ax-drawer-close aria-label="Cerrar menú de navegación" class="rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-600 lg:hidden">Cerrar</button>
+        <button type="button" title="Ocultar menú" aria-label="Ocultar menú" data-ax-sidebar="hide"
+                class="hidden shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition-colors hover:bg-slate-100 lg:flex size-8 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="size-4">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M18.75 19.5 12 12.75 18.75 6M11.25 19.5 4.5 12.75 11.25 6" />
+            </svg>
+        </button>
+    </div>
+
+    <!-- Nav links (Fix-Features A2: generado desde el registro de módulos) -->
+    <NavMenu />
+
+    <!-- Sesión (abajo del sidebar) -->
+    <div class="space-y-2 border-t border-slate-100 px-3 py-4 dark:border-slate-800">
+        <button type="button" title="Cambiar tema" data-ax-theme aria-label="Cambiar tema"
+                class="flex w-full items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-600 shadow-sm transition-all duration-150 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="hidden size-4 shrink-0 dark:block">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386-1.591 1.591M21 12h-2.25m-.386 6.364-1.591-1.591M12 18.75V21m-4.773-4.227-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0Z" />
+            </svg>
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="size-4 shrink-0 dark:hidden">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9.002-5.998Z" />
+            </svg>
+            <span class="dark:hidden">Modo oscuro</span>
+            <span class="hidden dark:inline">Modo claro</span>
+        </button>
+
+        <AuthorizeView>
+            <Authorized Context="auth">
+                <div class="flex items-center gap-2.5 rounded-lg px-3 py-2">
+                    <div class="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-100 text-xs font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-400">
+                        @(auth.User.Identity?.Name?.Length > 0 ? auth.User.Identity!.Name![..1].ToUpperInvariant() : "?")
+                    </div>
+                    <div class="min-w-0 leading-tight">
+                        <p class="truncate text-sm font-semibold text-slate-800 dark:text-slate-200">@auth.User.Identity?.Name</p>
+                        <p class="truncate text-xs font-medium text-brand-600 dark:text-brand-400">
+                            @string.Join(", ", auth.User.FindAll(System.Security.Claims.ClaimTypes.Role).Select(c => c.Value))
+                        </p>
+                    </div>
+                </div>
+                <NavLink href="account/profile"
+                          class="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-600 shadow-sm transition-all duration-150 hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                          ActiveClass="bg-brand-50 text-brand-700 border-brand-200 dark:bg-brand-500/10 dark:text-brand-400 dark:border-brand-500/30">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="size-4 shrink-0">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
+                    </svg>
+                    Perfil
+                </NavLink>
+                <form action="/account/logout" method="post">
+                    <AntiforgeryToken />
+                    <button type="submit"
+                            class="flex w-full items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-600 shadow-sm transition-all duration-150 hover:border-red-200 hover:bg-red-50 hover:text-red-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-red-500/10 dark:hover:text-red-400">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="size-4 shrink-0">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m3 0 3-3m0 0-3-3m3 3H9" />
+                        </svg>
+                        Salir
+                    </button>
+                </form>
+            </Authorized>
+            <NotAuthorized>
+                <NavLink href="account/login"
+                         class="flex items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-brand-700">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="size-4">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 9V5.25A2.25 2.25 0 0 1 10.5 3h6a2.25 2.25 0 0 1 2.25 2.25v13.5A2.25 2.25 0 0 1 16.5 21h-6a2.25 2.25 0 0 1-2.25-2.25V15M12 9l3 3m0 0-3 3m3-3H2.25" />
+                    </svg>
+                    Iniciar Sesión
+                </NavLink>
+            </NotAuthorized>
+        </AuthorizeView>
+    </div>
+</aside>
+
+    <button type="button" title="Mostrar menú" aria-label="Mostrar menú" data-ax-sidebar="show" data-ax-sidebar-reopen
+            class="fixed left-3 top-1/2 z-40 hidden size-10 -translate-y-1/2 items-center justify-center rounded-full bg-brand-600 text-white shadow-lg transition-colors hover:bg-brand-700 lg:flex">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="size-4">
+            <path stroke-linecap="round" stroke-linejoin="round" d="m5.25 4.5 7.5 7.5-7.5 7.5m6-15 7.5 7.5-7.5 7.5" />
+        </svg>
+    </button>
+
+<!-- ====== CONTENIDO + FOOTER ====== -->
+<div data-ax-main-shell class="flex min-h-screen flex-col @(SidebarCollapsed ? "" : "lg:pl-64")">
+
+    <AuthorizeView>
+        <Authorized>
+            <div class="border-b border-slate-200 bg-white/95 px-4 py-2.5 backdrop-blur sm:px-6 lg:sticky lg:top-0 lg:z-20 lg:px-8 dark:border-slate-700 dark:bg-slate-900/95" data-testid="barra-superior">
+                <div class="mx-auto flex w-full max-w-7xl items-center gap-3">
+                    <BarraBusqueda />
+                    <NotificacionesCampana />
+                </div>
+            </div>
+        </Authorized>
+    </AuthorizeView>
+
+    <main id="main-content" tabindex="-1" class="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
+        <ErrorBoundary>
+            <ChildContent>@Body</ChildContent>
+            <ErrorContent>
+                <div class="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400" role="alert">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="size-5 mt-0.5 shrink-0">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="m9.75 9.75 4.5 4.5m0-4.5-4.5 4.5M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                    </svg>
+                    Ocurrió un error inesperado. Actualice la página e intente nuevamente.
+                </div>
+            </ErrorContent>
+        </ErrorBoundary>
+    </main>
+
+    <footer class="border-t border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+        <div class="mx-auto flex max-w-7xl items-center justify-center gap-2 px-4 py-5 text-xs text-slate-400 sm:px-6 lg:px-8">
+            <div class="flex size-6 items-center justify-center rounded-md bg-brand-600">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="white" class="size-3.5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 21h19.5m-18-18v18m10.5-18v18m6-13.5V21M6.75 6.75h.75m-.75 3h.75m-.75 3h.75m3-6h.75m-.75 3h.75m-.75 3h.75M6.75 21v-3.375c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21M3 3h12m-.75 4.5H21m-3.75 3.75h.008v.008h-.008v-.008Zm0 3h.008v.008h-.008v-.008Zm0 3h.008v.008h-.008v-.008Z" />
+                </svg>
+            </div>
+            <span class="font-semibold text-slate-500 dark:text-slate-300">AxionERP</span>
+            <span>&copy; 2026 — Sistema Integral de Gestión Empresarial</span>
+        </div>
+    </footer>
+</div>
+
+@code {
+    private string SkipContentHref
+    {
+        get
+        {
+            var request = HttpContextAccessor.HttpContext?.Request;
+            if (request is null) return "/#main-content";
+            var query = request.QueryString;
+            // The fallback link follows the masters' tolerant GUID selection:
+            // ignored sel values must not become navigable selections. Keep valid
+            // selectors/filters and the existing local-only returnUrl contract.
+            if ((request.Query.TryGetValue("sel", out var selections)
+                    && selections.Any(value => !Guid.TryParse(value, out _)))
+                || (request.Query.TryGetValue("returnUrl", out var returns)
+                    && returns.Any(value => RetornoLocal.Validar(value, "/") != value)))
+            {
+                query = Microsoft.AspNetCore.Http.QueryString.Create(request.Query.SelectMany(pair =>
+                    pair.Value.Where(value => !pair.Key.Equals("sel", StringComparison.OrdinalIgnoreCase)
+                            || Guid.TryParse(value, out _))
+                        .Select(value => new KeyValuePair<string, string?>(pair.Key,
+                            pair.Key.Equals("returnUrl", StringComparison.OrdinalIgnoreCase)
+                                ? RetornoLocal.Validar(value, "/") : value))));
+            }
+            // JS activation uses the live document URL and retains unsaved fields;
+            // this sanitized fallback stays on the same origin/path without JS.
+            return $"{request.Scheme}://{request.Host}{request.PathBase}{request.Path}{query}#main-content";
+        }
+    }
+
+    private bool SidebarCollapsed => HttpContextAccessor.HttpContext?.Request.Cookies["axionerp-sidebar"] == "collapsed";
+}

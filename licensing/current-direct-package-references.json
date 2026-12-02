@@ -1,0 +1,190 @@
+{
+  "scope": "Current direct project references only; not full transitive/runtime/OS SBOM",
+  "references": [
+    {
+      "project": "src/OpenSource1.Api/OpenSource1.Api.csproj",
+      "id": "FluentValidation.AspNetCore",
+      "version": "11.3.0"
+    },
+    {
+      "project": "src/OpenSource1.Api/OpenSource1.Api.csproj",
+      "id": "Microsoft.AspNetCore.OpenApi",
+      "version": "10.0.8"
+    },
+    {
+      "project": "src/OpenSource1.Api/OpenSource1.Api.csproj",
+      "id": "Microsoft.OpenApi",
+      "version": "2.7.5"
+    },
+    {
+      "project": "src/OpenSource1.Api/OpenSource1.Api.csproj",
+      "id": "Microsoft.EntityFrameworkCore.Design",
+      "version": "10.0.8"
+    },
+    {
+      "project": "src/OpenSource1.Api/OpenSource1.Api.csproj",
+      "id": "Scalar.AspNetCore",
+      "version": "2.14.14"
+    },
+    {
+      "project": "src/OpenSource1.Api/OpenSource1.Api.csproj",
+      "id": "Serilog.AspNetCore",
+      "version": "9.0.0"
+    },
+    {
+      "project": "src/OpenSource1.Api/OpenSource1.Api.csproj",
+      "id": "Serilog.Sinks.Console",
+      "version": "6.0.0"
+    },
+    {
+      "project": "src/OpenSource1.Api/OpenSource1.Api.csproj",
+      "id": "Serilog.Sinks.File",
+      "version": "6.0.0"
+    },
+    {
+      "project": "src/OpenSource1.Application/OpenSource1.Application.csproj",
+      "id": "FluentValidation",
+      "version": "11.11.0"
+    },
+    {
+      "project": "src/OpenSource1.Application/OpenSource1.Application.csproj",
+      "id": "MediatR",
+      "version": "13.0.0"
+    },
+    {
+      "project": "src/OpenSource1.Blazor/OpenSource1.Blazor.csproj",
+      "id": "ClosedXML",
+      "version": "0.105.0"
+    },
+    {
+      "project": "src/OpenSource1.Blazor/OpenSource1.Blazor.csproj",
+      "id": "QuestPDF",
+      "version": "2024.7.1"
+    },
+    {
+      "project": "src/OpenSource1.Infrastructure/OpenSource1.Infrastructure.csproj",
+      "id": "Dapper",
+      "version": "2.1.66"
+    },
+    {
+      "project": "src/OpenSource1.Infrastructure/OpenSource1.Infrastructure.csproj",
+      "id": "RabbitMQ.Client",
+      "version": "7.2.2"
+    },
+    {
+      "project": "src/OpenSource1.Infrastructure/OpenSource1.Infrastructure.csproj",
+      "id": "Microsoft.AspNetCore.Authentication.JwtBearer",
+      "version": "10.0.8"
+    },
+    {
+      "project": "src/OpenSource1.Infrastructure/OpenSource1.Infrastructure.csproj",
+      "id": "Microsoft.AspNetCore.Identity.EntityFrameworkCore",
+      "version": "10.0.8"
+    },
+    {
+      "project": "src/OpenSource1.Infrastructure/OpenSource1.Infrastructure.csproj",
+      "id": "Microsoft.EntityFrameworkCore.Design",
+      "version": "10.0.8"
+    },
+    {
+      "project": "src/OpenSource1.Infrastructure/OpenSource1.Infrastructure.csproj",
+      "id": "Microsoft.EntityFrameworkCore.Tools",
+      "version": "10.0.8"
+    },
+    {
+      "project": "src/OpenSource1.Infrastructure/OpenSource1.Infrastructure.csproj",
+      "id": "Npgsql",
+      "version": "10.0.3"
+    },
+    {
+      "project": "src/OpenSource1.Infrastructure/OpenSource1.Infrastructure.csproj",
+      "id": "Npgsql.EntityFrameworkCore.PostgreSQL",
+      "version": "10.0.2"
+    },
+    {
+      "project": "tests/OpenSource1.AmpliacionTests/OpenSource1.AmpliacionTests.csproj",
+      "id": "Microsoft.NET.Test.Sdk",
+      "version": "17.14.1"
+    },
+    {
+      "project": "tests/OpenSource1.AmpliacionTests/OpenSource1.AmpliacionTests.csproj",
+      "id": "xunit",
+      "version": "2.9.3"
+    },
+    {
+      "project": "tests/OpenSource1.AmpliacionTests/OpenSource1.AmpliacionTests.csproj",
+      "id": "xunit.runner.visualstudio",
+      "version": "3.1.4"
+    },
+    {
+      "project": "tests/OpenSource1.AmpliacionTests/OpenSource1.AmpliacionTests.csproj",
+      "id": "Microsoft.AspNetCore.Mvc.Testing",
+      "version": "10.0.8"
+    },
+    {
+      "project": "tests/OpenSource1.AmpliacionTests/OpenSource1.AmpliacionTests.csproj",
+      "id": "Moq",
+      "version": "4.20.72"
+    },
+    {
+      "project": "tests/OpenSource1.Parte3Tests/OpenSource1.Parte3Tests.csproj",
+      "id": "Microsoft.NET.Test.Sdk",
+      "version": "17.14.1"
+    },
+    {
+      "project": "tests/OpenSource1.Parte3Tests/OpenSource1.Parte3Tests.csproj",
+      "id": "xunit",
+      "version": "2.9.3"
+    },
+    {
+      "project": "tests/OpenSource1.Parte3Tests/OpenSource1.Parte3Tests.csproj",
+      "id": "xunit.runner.visualstudio",
+      "version": "3.1.4"
+    },
+    {
+      "project": "tests/OpenSource1.Parte3Tests/OpenSource1.Parte3Tests.csproj",
+      "id": "Microsoft.AspNetCore.Mvc.Testing",
+      "version": "10.0.8"
+    },
+    {
+      "project": "tests/OpenSource1.Parte3Tests/OpenSource1.Parte3Tests.csproj",
+      "id": "Moq",
+      "version": "4.20.72"
+    },
+    {
+      "project": "tests/OpenSource1.SmokeTests/OpenSource1.SmokeTests.csproj",
+      "id": "coverlet.collector",
+      "version": "6.0.4"
+    },
+    {
+      "project": "tests/OpenSource1.SmokeTests/OpenSource1.SmokeTests.csproj",
+      "id": "Microsoft.AspNetCore.Mvc.Testing",
+      "version": "10.0.8"
+    },
+    {
+      "project": "tests/OpenSource1.SmokeTests/OpenSource1.SmokeTests.csproj",
+      "id": "Microsoft.OpenApi",
+      "version": "2.7.5"
+    },
+    {
+      "project": "tests/OpenSource1.SmokeTests/OpenSource1.SmokeTests.csproj",
+      "id": "Microsoft.NET.Test.Sdk",
+      "version": "17.14.1"
+    },
+    {
+      "project": "tests/OpenSource1.SmokeTests/OpenSource1.SmokeTests.csproj",
+      "id": "Moq",
+      "version": "4.20.72"
+    },
+    {
+      "project": "tests/OpenSource1.SmokeTests/OpenSource1.SmokeTests.csproj",
+      "id": "xunit",
+      "version": "2.9.3"
+    },
+    {
+      "project": "tests/OpenSource1.SmokeTests/OpenSource1.SmokeTests.csproj",
+      "id": "xunit.runner.visualstudio",
+      "version": "3.1.4"
+    }
+  ]
+}

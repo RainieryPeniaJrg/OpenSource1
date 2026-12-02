@@ -1,0 +1,11 @@
+{
+  "name": "axionerp-ui-assets",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": { "build": "node Styles/build-assets.cjs" },
+  "devDependencies": {
+    "tailwindcss": "3.4.19",
+    "chart.js": "4.6.1",
+    "@fontsource/inter": "5.3.0"
+  }
+}

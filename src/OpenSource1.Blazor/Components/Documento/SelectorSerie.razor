@@ -1,0 +1,52 @@
+@*
+Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
+
+All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
+*@
+@using OpenSource1.Application.Features.Series.Dtos
+@* <select> de series activas de un tipo (spec no-series). La serie vigente (Seleccion) se ofrece SIEMPRE aunque ya no esté activa
+   o la carga de series haya fallado (F7): sin esto, guardar la cambiaría en silencio. Valor efectivo = Seleccion ?? VigenteId. OpcionConfigurada: primera opción vacía =
+   "la configurada" (alta; el campo llega vacío y la API usa la serie configurada del tipo). *@
+<select id="@Id" name="@Name" class="@VentasCss.Input">
+    @if (OpcionConfigurada)
+    {
+        <option value="" selected="@(Efectiva is null)">— La configurada —</option>
+    }
+    @if (Efectiva is { } id && Series.All(s => s.Id != id))
+    {
+        <option value="@id" selected="selected">@EtiquetaFueraDeLista(id)</option>
+    }
+    @foreach (var s in Series)
+    {
+        <option value="@s.Id" selected="@(s.Id == Efectiva)">@s.Codigo — @s.Descripcion@(s.ProximoNumero is null ? "" : $" (próximo {s.ProximoNumero})")</option>
+    }
+</select>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+    /// <summary>Nombre del campo del formulario (p. ej. <c>UpdateInput.SerieRegistroId</c>): el valor viaja como Guid o "".</summary>
+    [Parameter, EditorRequired] public string Name { get; set; } = string.Empty;
+    [Parameter] public IReadOnlyList<SerieResponse> Series { get; set; } = [];
+    [Parameter] public Guid? Seleccion { get; set; }
+    /// <summary>Serie guardada en el documento (para rotularla por su código si ya no está entre las activas).</summary>
+    [Parameter] public Guid? VigenteId { get; set; }
+    [Parameter] public string? VigenteCodigo { get; set; }
+    [Parameter] public bool OpcionConfigurada { get; set; }
+    /// <summary>La carga de series falló (F7): la serie actual se rotula "(actual)", no "(no disponible)".</summary>
+    [Parameter] public bool CargaFallida { get; set; }
+
+    // M3: si la página no rellena Seleccion en la edición, se conserva la vigente (nunca la primera de la lista en silencio).
+    private Guid? Efectiva => Seleccion ?? VigenteId;
+
+    private string EtiquetaFueraDeLista(Guid id)
+    {
+        var codigo = VigenteId == id ? VigenteCodigo : null;
+        return (codigo, CargaFallida) switch
+        {
+            (not null, true) => $"{codigo} (actual)",
+            (not null, false) => $"{codigo} (no disponible)",
+            (null, true) => "Serie actual",
+            _ => $"Serie no disponible ({id})",
+        };
+    }
+}

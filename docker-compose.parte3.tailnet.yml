@@ -1,0 +1,41 @@
+# Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
+# 
+# All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
+# Optional NEW dedicated node bootstrap. Never copy an existing node state.
+# The installer adopts an already authorized node; it never runs tailscale up.
+name: axion-parte3-tailnet
+services:
+  tailscale:
+    image: tailscale/tailscale:v1.104.7@sha256:91b7c58cbce2f1273f1d76046892fcd45b8cdd5efe70a45c8ede53d041e89688
+    hostname: axionerp
+    entrypoint: [/bin/sh, -c]
+    command: ["umask 077; exec tailscaled --tun=userspace-networking --statedir=/var/lib/tailscale --socket=/var/run/tailscale/tailscaled.sock"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 128
+    tmpfs: ["/var/run/tailscale:mode=0700", "/tmp:mode=1777,size=32m"]
+    volumes: ["state:/var/lib/tailscale"]
+    networks:
+      ingress:
+        ipv4_address: ${AXION_PROXY_IP:?select a free proxy IP}
+    labels:
+      axion.parte3.owner: axion-parte3
+      axion.parte3.scope: tailnet
+volumes:
+  state:
+    name: axion-parte3-tailnet-state
+    labels:
+      axion.parte3.owner: axion-parte3
+      axion.parte3.scope: tailnet
+networks:
+  ingress:
+    name: axion-parte3-tailnet
+    ipam:
+      config: [{subnet: "${AXION_TAILNET_SUBNET:?select a free subnet}"}]
+    labels:
+      axion.parte3.owner: axion-parte3
+      axion.parte3.scope: tailnet

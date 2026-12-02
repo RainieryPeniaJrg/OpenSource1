@@ -1,0 +1,16 @@
+# Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
+# 
+# All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:747cbade5bfd918a175ac32f8f1d931edec2c7d0d5397a3de72eaef1ac1f66d2 AS build
+WORKDIR /src
+ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_PROCESSOR_COUNT=2
+COPY src/OpenSource1.Core/ src/OpenSource1.Core/
+COPY src/OpenSource1.Application/ src/OpenSource1.Application/
+COPY src/OpenSource1.Infrastructure/ src/OpenSource1.Infrastructure/
+COPY src/OpenSource1.Bootstrap/ src/OpenSource1.Bootstrap/
+RUN dotnet publish src/OpenSource1.Bootstrap/OpenSource1.Bootstrap.csproj -c Release -o /publish --disable-build-servers -m:1 -p:UseSharedCompilation=false -p:UseAppHost=false && rm -rf /root/.local
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.8@sha256:8c0b6857eab7b2aa57884c839bf4678414606bd7d17370f18a842ac5cf414711 AS final
+WORKDIR /app
+COPY --from=build /publish/ ./
+USER $APP_UID
+ENTRYPOINT ["dotnet", "OpenSource1.Bootstrap.dll"]

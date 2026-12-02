@@ -1,0 +1,207 @@
+@*
+Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
+
+All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
+*@
+@page "/clientes/{Id:guid}"
+@attribute [Authorize(Policy = ApplicationPolicies.CanConsult)]
+@using Microsoft.AspNetCore.Authorization
+@using OpenSource1.Application.Features.SociosNegocio.Dtos
+@using OpenSource1.Application.Security
+@using System.Globalization
+@using OpenSource1.Blazor.Services
+@inject ISocioNegocioApiClient SocioNegocioApiClient
+@inject ITerminoPagoApiClient TerminoPagoApiClient
+@inject ICobroApiClient CobroApiClient
+@inject IAuthorizationService AuthorizationService
+@inject ILogger<ClienteDetail> Logger
+@inject NavigationManager Nav
+
+<PageTitle>Ficha cliente – AxionERP</PageTitle>
+
+@* Fix-Features C1: barra común con Crear ▾ / Ver ▾ del cliente (las mismas acciones que la lista y la tarjeta), Editar y Eliminar. *@
+<PageToolbar Titulo="@(cliente?.NombreComercial ?? "Cliente")" Subtitulo="@(cliente is null ? null : $"Código {cliente.Codigo}")"
+             Migas="@migas" Permisos="@permisos"
+             SeleccionId="@(cliente?.Id.ToString())"
+             Crear="@AccionesCliente.Crear" Ver="@AccionesCliente.VerSinFicha" RetornoUrl="@($"/clientes/{Id}")"
+             EditarUrl="@(_ => UrlEditar)"
+             EliminarUrl="@(_ => BuildDetailUrl(delete: true))" />
+
+@if (!string.IsNullOrWhiteSpace(message) || errores.Count > 0)
+{
+    <div class="mb-6">@(messageType == "success" ? (RenderFragment)(@<ActionFeedback Type="success" Message="@message" />) : @<MessageBox Type="@messageType" Message="@message" Errors="@errores" />)</div>
+}
+
+@if (loadError is not null)
+{
+    <MessageBox Type="danger" Message="@loadError" />
+}
+else if (cliente is null)
+{
+    <div class="rounded-2xl border border-slate-200 bg-white px-8 py-12 text-center text-slate-400 shadow-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500"><p class="font-semibold text-slate-500 dark:text-slate-400">No se encontró el cliente solicitado.</p></div>
+}
+else
+{
+    <div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden max-w-5xl dark:border-slate-700 dark:bg-slate-800">
+        <div class="px-6 py-4 border-b border-slate-100 bg-slate-50 flex items-start justify-between gap-4 dark:border-slate-700/60 dark:bg-slate-900/40">
+            <div>
+                <h2 class="text-xl font-extrabold text-slate-900 dark:text-slate-100">@cliente.NombreComercial</h2>
+                <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Código: <span class="font-semibold text-slate-700 dark:text-slate-300">@cliente.Codigo</span> · ID: <span class="font-semibold text-slate-700 dark:text-slate-300">@cliente.Id</span></p>
+            </div>
+        </div>
+        <div class="px-6 py-6">
+            @* Fix-Features B2c: la modificación vive en /clientes/{id}/editar; la ficha es solo de consulta. *@
+                <div class="grid grid-cols-1 md:grid-cols-[220px_1fr] gap-6 items-start">
+                    <div>
+                        <p class="text-sm font-semibold text-slate-700 mb-2 dark:text-slate-300">Imagen</p>
+                        @if (!string.IsNullOrWhiteSpace(cliente.ImagePath))
+                        {
+                            <img src="@cliente.ImagePath" alt="Imagen del cliente" class="h-40 w-40 rounded-2xl object-cover border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-900/40" />
+                        }
+                        else
+                        {
+                            <div class="flex h-40 w-40 items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-50 text-slate-400 text-sm dark:border-slate-600 dark:bg-slate-900/40 dark:text-slate-500">Sin imagen</div>
+                        }
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="rounded-xl border border-slate-100 bg-slate-50 px-4 py-4 dark:border-slate-700/60 dark:bg-slate-900/40"><p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Código</p><p class="mt-1 text-sm font-semibold text-slate-700 dark:text-slate-300" data-testid="detalle-codigo">@cliente.Codigo</p></div>
+                        <div class="rounded-xl border border-slate-100 bg-slate-50 px-4 py-4 dark:border-slate-700/60 dark:bg-slate-900/40"><p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Tipo de socio</p><p class="mt-1 text-sm text-slate-700 dark:text-slate-300">@SocioNegocioEtiquetas.Tipo(cliente.Tipo)</p></div>
+                        <div class="rounded-xl border border-slate-100 bg-slate-50 px-4 py-4 md:col-span-2 dark:border-slate-700/60 dark:bg-slate-900/40"><p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Razón social</p><p class="mt-1 text-sm text-slate-700 dark:text-slate-300">@(string.IsNullOrWhiteSpace(cliente.RazonSocial) ? "No indicada" : cliente.RazonSocial)</p></div>
+                        <div class="rounded-xl border border-slate-100 bg-slate-50 px-4 py-4 dark:border-slate-700/60 dark:bg-slate-900/40"><p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Documento fiscal</p><p class="mt-1 text-sm text-slate-700 dark:text-slate-300">@(cliente.TipoDocumentoFiscal == Core.Enums.TipoDocumentoFiscal.SinDocumento || string.IsNullOrWhiteSpace(cliente.NumeroDocumentoFiscal) ? SocioNegocioEtiquetas.TipoDocumento(cliente.TipoDocumentoFiscal) : SocioNegocioEtiquetas.Documento(cliente.TipoDocumentoFiscal, cliente.NumeroDocumentoFiscal))</p></div>
+                        <div class="rounded-xl border border-slate-100 bg-slate-50 px-4 py-4 dark:border-slate-700/60 dark:bg-slate-900/40"><p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Bloqueo</p><p class="mt-1 text-sm text-slate-700 dark:text-slate-300">@SocioNegocioEtiquetas.Bloqueo(cliente.Bloqueado)</p></div>
+                        <div class="rounded-xl border border-slate-100 bg-slate-50 px-4 py-4 dark:border-slate-700/60 dark:bg-slate-900/40"><p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Término de pago</p><p class="mt-1 text-sm text-slate-700 dark:text-slate-300">@TerminoDisplay()</p></div>
+                        <div class="rounded-xl border border-slate-100 bg-slate-50 px-4 py-4 dark:border-slate-700/60 dark:bg-slate-900/40"><p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Límite de crédito</p><p class="mt-1 text-sm text-slate-700 dark:text-slate-300">@cliente.LimiteCredito.ToString("N2", CultureInfo.InvariantCulture)</p></div>
+                        <div class="rounded-xl border border-slate-100 bg-slate-50 px-4 py-4 dark:border-slate-700/60 dark:bg-slate-900/40"><p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Correo</p><p class="mt-1 text-sm text-slate-700 break-all dark:text-slate-300">@(string.IsNullOrWhiteSpace(cliente.Email) ? "No indicado" : cliente.Email)</p></div>
+                        <div class="rounded-xl border border-slate-100 bg-slate-50 px-4 py-4 dark:border-slate-700/60 dark:bg-slate-900/40"><p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Teléfono</p><p class="mt-1 text-sm text-slate-700 dark:text-slate-300">@(string.IsNullOrWhiteSpace(cliente.Telefono) ? "No indicado" : cliente.Telefono)</p></div>
+                        <div class="rounded-xl border border-slate-100 bg-slate-50 px-4 py-4 dark:border-slate-700/60 dark:bg-slate-900/40"><p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Sector</p><p class="mt-1 text-sm text-slate-700 dark:text-slate-300">@(string.IsNullOrWhiteSpace(cliente.Sector) ? "No indicado" : cliente.Sector)</p></div>
+                        <div class="rounded-xl border border-slate-100 bg-slate-50 px-4 py-4 dark:border-slate-700/60 dark:bg-slate-900/40"><p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">País</p><p class="mt-1 text-sm text-slate-700 dark:text-slate-300">@(string.IsNullOrWhiteSpace(cliente.PaisNombre) ? "No indicado" : cliente.PaisNombre)</p></div>
+                        <div class="rounded-xl border border-slate-100 bg-slate-50 px-4 py-4 dark:border-slate-700/60 dark:bg-slate-900/40"><p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Ciudad</p><p class="mt-1 text-sm text-slate-700 dark:text-slate-300">@(string.IsNullOrWhiteSpace(cliente.Ciudad) ? "No indicada" : cliente.Ciudad)</p></div>
+                        <div class="rounded-xl border border-slate-100 bg-slate-50 px-4 py-4 md:col-span-2 dark:border-slate-700/60 dark:bg-slate-900/40" data-testid="cliente-saldo"><p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Saldo (libro de clientes)</p><p class="mt-1 text-sm text-slate-700 dark:text-slate-300">@if (saldo is null) { <span class="text-slate-400">No disponible</span> } else { <span class="text-lg font-extrabold @(saldo.Saldo > 0 ? "text-red-700" : "text-slate-900 dark:text-slate-100")">@VentasOpciones.Importe(saldo.Saldo)</span> <span class="text-xs text-slate-500">· @saldo.MovimientosAbiertos movimiento(s) abierto(s)</span> } <a class="ml-3 text-xs font-semibold text-brand-700 underline" href="@($"/cobros?socioId={cliente.Id}")">Ver movimientos y cobros</a> <a class="ml-3 text-xs font-semibold text-brand-700 underline" href="@($"/ventas/movimientos-cliente?socioId={cliente.Id}")">Movimientos de cliente</a> <a class="ml-3 text-xs font-semibold text-brand-700 underline" href="@($"/ventas/estado-cuenta?socioId={cliente.Id}")">Estado de cuenta</a></p></div>
+                        <div class="rounded-xl border border-slate-100 bg-slate-50 px-4 py-4 md:col-span-2 dark:border-slate-700/60 dark:bg-slate-900/40" data-testid="cliente-grupos"><p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Clasificación contable</p><p class="mt-1 text-sm text-slate-700 dark:text-slate-300">Negocio: <span class="font-semibold">@RotuloGrupo(cliente.GrupoNegocioId, cliente.GrupoNegocioCodigo)</span> · IVA: <span class="font-semibold">@RotuloGrupo(cliente.GrupoIvaNegocioId, cliente.GrupoIvaNegocioCodigo)</span> · Cliente: <span class="font-semibold">@RotuloGrupo(cliente.GrupoClienteContableId, cliente.GrupoClienteContableCodigo)</span></p></div>
+                        <div class="rounded-xl border border-slate-100 bg-slate-50 px-4 py-4 md:col-span-2 dark:border-slate-700/60 dark:bg-slate-900/40"><p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Dirección</p><p class="mt-1 text-sm text-slate-700 dark:text-slate-300">@(string.IsNullOrWhiteSpace(cliente.DireccionLinea1) ? "No indicada" : $"{cliente.DireccionLinea1}{(string.IsNullOrWhiteSpace(cliente.DireccionLinea2) ? "" : $", {cliente.DireccionLinea2}")}")</p></div>
+                    </div>
+                </div>
+        </div>
+    </div>
+}
+
+@if (DeleteMode && cliente is not null && canDelete)
+{
+    <ConfirmDialog Title="Confirmar eliminación" Message="Esta acción eliminará el cliente desde su ficha y no se puede deshacer." Variant="danger" CancelHref="@BuildDetailUrl()">
+        <p class="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-semibold text-red-900">@cliente.NombreComercial</p>
+        @if (!string.IsNullOrWhiteSpace(deleteError))
+        {
+            <div class="mt-4"><MessageBox Type="warning" Message="@deleteError" /></div>
+        }
+        <EditForm Model="DeleteInput" FormName="cliente-delete" OnValidSubmit="DeleteAsync" class="mt-4" Enhance="true">
+            <button type="submit" class="btn-press rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700">Sí, eliminar</button>
+            <a href="@BuildDetailUrl()" class="btn-press ml-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700/60">Cancelar</a>
+        </EditForm>
+    </ConfirmDialog>
+}
+else
+{
+    @* Diálogo oculto (sin CanDelete, sin ?delete=true o sin ficha): EditForm vacío con el MISMO FormName para que un POST
+       obsoleto o forzado llegue al handler y reciba el mensaje real de la API (arriba, en el aviso de la ficha). *@
+    <EditForm Model="DeleteInput" FormName="cliente-delete" OnValidSubmit="DeleteAsync"></EditForm>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    // Solo para redirigir la ruta antigua ?edit=true a /clientes/{id}/editar.
+    [SupplyParameterFromQuery(Name = "edit")] private bool EditMode { get; set; }
+    [SupplyParameterFromQuery(Name = "delete")] private bool DeleteMode { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromForm(FormName = "cliente-delete")] private DeleteConfirmForm? DeleteInput { get; set; }
+    private SocioNegocioResponse? cliente;
+    // Saldo derivado del libro de clientes (Task 6.6): informativo; si la API falla la ficha se muestra igual ("No disponible").
+    private OpenSource1.Application.Features.MovimientosCliente.Dtos.SaldoClienteResponse? saldo;
+    private string? message;
+    private string messageType = "info";
+    private IReadOnlyList<string> errores = [];
+    private string? loadError;
+    private string? deleteError;
+    private PermisosPagina? permisos;
+    private bool canDelete => permisos?.CanDelete == true;
+    private static readonly IReadOnlyList<Miga> migas = [new("Clientes", "/modulos/clientes"), new("Clientes", "/clientes"), new("Ficha")];
+    // Lista de términos (en la ficha no se carga: el nombre del término vigente se pide por su id) y nombre del término vigente.
+    private TerminoPagoOpciones terminos = TerminoPagoOpciones.SinCargar;
+    private string? terminoActualNombre;
+    [CascadingParameter] private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
+
+    // Fix-Features B2c: Editar abre la página-tarjeta y vuelve a esta ficha.
+    private string UrlEditar => RetornoLocal.ConRetorno($"/clientes/{Id}/editar", $"/clientes/{Id}");
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (EditMode)
+        {
+            // Ruta antigua ?edit=true: la modificación vive en /clientes/{id}/editar.
+            Nav.NavigateTo(UrlEditar, replace: true);
+            return;
+        }
+
+        DeleteInput ??= new();
+        permisos = await PermisosPagina.CargarAsync(AuthorizationService, AuthenticationStateTask);
+        await LoadAsync();
+        if (cliente is not null)
+        {
+            try { saldo = await CobroApiClient.GetSaldoAsync(cliente.Id); }
+            catch (Exception ex) { Logger.LogWarning(ex, "Could not load saldo of cliente {Id}.", cliente.Id); }
+        }
+        if (Ok is not null)
+        {
+            (messageType, message) = Ok switch { "created" => ("success", "Cliente creado satisfactoriamente."), "updated" => ("success", "Cliente modificado satisfactoriamente."), _ => ("info", null) };
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            cliente = await SocioNegocioApiClient.GetByIdAsync(Id);
+            if (cliente is null)
+            {
+                return;
+            }
+
+            // Si la carga de la lista falló no se reintenta por el nombre (sumaría otro tiempo de espera): la opción vigente se rotula con su Guid.
+            if (cliente.TerminoPagoId is { } terminoId && terminos.Items.All(t => t.Id != terminoId))
+            {
+                if (!terminos.CargaFallida)
+                {
+                    terminoActualNombre = await TerminoPagoOpciones.NombreAsync(TerminoPagoApiClient, terminoId, Logger);
+                }
+            }
+            else if (cliente.TerminoPagoId is { } enLista)
+            {
+                var t = terminos.Items.First(x => x.Id == enLista);
+                terminoActualNombre = $"{t.Codigo} — {t.Descripcion}";
+            }
+        }
+        catch (Exception ex) { Logger.LogWarning(ex, "Could not load cliente detail."); loadError = "No fue posible cargar la ficha del cliente."; }
+    }
+
+    private async Task DeleteAsync()
+    {
+        var result = await SocioNegocioApiClient.DeleteAsync(Id);
+        if (result.Succeeded) { Nav.NavigateTo("/clientes?ok=deleted"); return; }
+        if (DeleteMode && cliente is not null && canDelete) deleteError = result.Message;
+        else { messageType = "warning"; message = result.Message; }
+    }
+
+    private string BuildDetailUrl(bool delete = false, string? ok = null)
+    {
+        var parameters = new List<string>();
+        if (delete) parameters.Add("delete=true");
+        if (!string.IsNullOrWhiteSpace(ok)) parameters.Add($"ok={Uri.EscapeDataString(ok)}");
+        return parameters.Count == 0 ? $"/clientes/{Id}" : $"/clientes/{Id}?{string.Join("&", parameters)}";
+    }
+
+    private string TerminoDisplay() => cliente?.TerminoPagoId is { } id
+        ? (string.IsNullOrWhiteSpace(terminoActualNombre) ? $"Término no disponible ({id})" : terminoActualNombre)
+        : "Sin término";
+
+    private static string RotuloGrupo(Guid? id, string? codigo) => id is null ? "Sin asignar" : codigo ?? $"No disponible ({id})";
+    private sealed class DeleteConfirmForm { }
+}

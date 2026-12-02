@@ -1,0 +1,170 @@
+@*
+Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
+
+All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
+*@
+@page "/dashboard/clientes"
+@attribute [Authorize(Policy = ApplicationPolicies.CanConsult)]
+@using System.Globalization
+@using Microsoft.AspNetCore.Authorization
+@using OpenSource1.Application.Security
+@using OpenSource1.Blazor.Components
+@using OpenSource1.Blazor.Services
+@using OpenSource1.Core.Enums
+@inject ISocioNegocioApiClient SocioNegocioApiClient
+@inject ILogger<ClientesDashboard> Logger
+
+<PageTitle>Panel de Clientes – AxionERP</PageTitle>
+
+<div class="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+    <div>
+        <p class="mb-1 text-xs font-bold uppercase tracking-widest text-brand-600">Panel de detalle</p>
+        <h1 class="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">Clientes</h1>
+        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Vista en profundidad de la cartera de clientes: crecimiento y actividad reciente.</p>
+    </div>
+    <a href="/clientes" class="btn-press inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-sm hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700/60">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="size-4"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" /></svg>
+        Volver al listado
+    </a>
+</div>
+
+@if (loadError is not null)
+{
+    <div class="mb-6"><MessageBox Type="warning" Message="@loadError" /></div>
+}
+else
+{
+    <div class="grid grid-cols-2 gap-4 mb-8 lg:grid-cols-4">
+        <div class="rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+            <p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Total clientes</p>
+            <p class="mt-1 text-2xl font-extrabold text-slate-900 dark:text-slate-100">@total</p>
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+            <p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Nuevos (30 días)</p>
+            <p class="mt-1 text-2xl font-extrabold text-slate-900 dark:text-slate-100">@nuevos30d</p>
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+            <p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Actualizados (30 días)</p>
+            <p class="mt-1 text-2xl font-extrabold text-slate-900 dark:text-slate-100">@actualizados30d</p>
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+            <p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Sin cambios recientes</p>
+            <p class="mt-1 text-2xl font-extrabold text-slate-900 dark:text-slate-100">@sinCambiosRecientes</p>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-4 mb-8 lg:grid-cols-4">
+        <div class="rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+            <p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Clientes / proveedores / ambos</p>
+            <p class="mt-1 text-2xl font-extrabold text-slate-900 dark:text-slate-100" data-testid="kpi-tipos">@porTipo[TipoSocioNegocio.Cliente] / @porTipo[TipoSocioNegocio.Proveedor] / @porTipo[TipoSocioNegocio.Ambos]</p>
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+            <p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Con bloqueo</p>
+            <p class="mt-1 text-2xl font-extrabold text-slate-900 dark:text-slate-100" data-testid="kpi-bloqueados">@bloqueados</p>
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+            <p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Sin documento fiscal</p>
+            <p class="mt-1 text-2xl font-extrabold text-slate-900 dark:text-slate-100" data-testid="kpi-sin-documento">@sinDocumento</p>
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+            <p class="text-xs font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">Límite de crédito total</p>
+            <p class="mt-1 text-2xl font-extrabold text-slate-900 dark:text-slate-100" data-testid="kpi-limite">@limiteTotal.ToString("N2", CultureInfo.InvariantCulture)</p>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 gap-5 mb-8 lg:grid-cols-2">
+        <div class="rounded-2xl border border-slate-200 bg-white shadow-sm p-5 dark:border-slate-700 dark:bg-slate-800">
+            <h2 class="mb-4 text-sm font-bold uppercase tracking-wide text-slate-700 dark:text-slate-300">Distribución por tipo de socio</h2>
+            @if (total > 0)
+            {
+                <ChartCanvas Id="chart-clientes-tipos" Type="doughnut"
+                             Labels="@(SocioNegocioEtiquetas.Tipos.Select(SocioNegocioEtiquetas.Tipo).ToList())"
+                             Datasets="@(new List<ChartDataset> { new("Socios", SocioNegocioEtiquetas.Tipos.Select(t => (double)porTipo[t]).ToList(), [ChartPalette.Pick(1), ChartPalette.Pick(2), ChartPalette.Pick(4)]) })" />
+            }
+            else
+            {
+                <p class="text-sm text-slate-400">Sin datos suficientes para graficar.</p>
+            }
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-white shadow-sm p-5 dark:border-slate-700 dark:bg-slate-800">
+            <h2 class="mb-4 text-sm font-bold uppercase tracking-wide text-slate-700 dark:text-slate-300">Documento fiscal</h2>
+            @if (total > 0)
+            {
+                <ChartCanvas Id="chart-clientes-documentos" Type="bar"
+                             Labels="@(SocioNegocioEtiquetas.TiposDocumento.Select(SocioNegocioEtiquetas.TipoDocumento).ToList())"
+                             Datasets="@(new List<ChartDataset> { new("Socios", SocioNegocioEtiquetas.TiposDocumento.Select(t => (double)porDocumento[t]).ToList(), [ChartPalette.Pick(0)]) })" />
+            }
+            else
+            {
+                <p class="text-sm text-slate-400">Sin datos suficientes para graficar.</p>
+            }
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 gap-5 mb-8 lg:grid-cols-2">
+        <div class="rounded-2xl border border-slate-200 bg-white shadow-sm p-5 dark:border-slate-700 dark:bg-slate-800">
+            <h2 class="mb-4 text-sm font-bold uppercase tracking-wide text-slate-700 dark:text-slate-300">Altas por mes (últimos 6 meses)</h2>
+            <ChartCanvas Id="chart-clientes-altas" Type="bar" Labels="@altasPorMes.Keys.ToList()"
+                         Datasets="@(new List<ChartDataset> { new("Clientes nuevos", altasPorMes.Values.Select(v => (double)v).ToList(), [ChartPalette.Pick(1)]) })" />
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-white shadow-sm p-5 dark:border-slate-700 dark:bg-slate-800">
+            <h2 class="mb-4 text-sm font-bold uppercase tracking-wide text-slate-700 dark:text-slate-300">Actividad de los últimos 30 días</h2>
+            @if (total > 0)
+            {
+                <ChartCanvas Id="chart-clientes-actividad" Type="doughnut"
+                             Labels="@(new List<string> { "Nuevos", "Actualizados", "Sin cambios recientes" })"
+                             Datasets="@(new List<ChartDataset> { new("Clientes", [nuevos30d, actualizados30d, sinCambiosRecientes], [ChartPalette.Pick(1), ChartPalette.Pick(0), ChartPalette.Pick(9)]) })" />
+            }
+            else
+            {
+                <p class="text-sm text-slate-400">Sin datos suficientes para graficar.</p>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private int total;
+    private int nuevos30d;
+    private int actualizados30d;
+    private int sinCambiosRecientes;
+    private Dictionary<string, int> altasPorMes = [];
+    private Dictionary<TipoSocioNegocio, int> porTipo = SocioNegocioEtiquetas.Tipos.ToDictionary(t => t, _ => 0);
+    private Dictionary<TipoDocumentoFiscal, int> porDocumento = SocioNegocioEtiquetas.TiposDocumento.ToDictionary(t => t, _ => 0);
+    private int bloqueados;
+    private int sinDocumento;
+    private decimal limiteTotal;
+    private string? loadError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var clientes = await SocioNegocioApiClient.ListAllAsync();
+            var corte = DateTime.UtcNow.AddDays(-30);
+
+            total = clientes.Count;
+            porTipo = SocioNegocioEtiquetas.Tipos.ToDictionary(t => t, t => clientes.Count(c => c.Tipo == t));
+            porDocumento = SocioNegocioEtiquetas.TiposDocumento.ToDictionary(t => t, t => clientes.Count(c => c.TipoDocumentoFiscal == t));
+            bloqueados = clientes.Count(c => c.Bloqueado != BloqueoSocioNegocio.Ninguno);
+            sinDocumento = clientes.Count(c => c.TipoDocumentoFiscal == TipoDocumentoFiscal.SinDocumento);
+            limiteTotal = clientes.Sum(c => c.LimiteCredito);
+            nuevos30d = clientes.Count(c => c.CreatedAtUtc >= corte);
+            actualizados30d = clientes.Count(c => c.UpdatedAtUtc is not null && c.UpdatedAtUtc >= corte && c.CreatedAtUtc < corte);
+            sinCambiosRecientes = total - nuevos30d - actualizados30d;
+
+            var culture = CultureInfo.GetCultureInfo("es-ES");
+            var hoy = DateTime.UtcNow;
+            altasPorMes = Enumerable.Range(0, 6)
+                .Select(offset => new DateTime(hoy.Year, hoy.Month, 1).AddMonths(-5 + offset))
+                .ToDictionary(
+                    mes => culture.TextInfo.ToTitleCase(mes.ToString("MMM yyyy", culture)),
+                    mes => clientes.Count(c => c.CreatedAtUtc.Year == mes.Year && c.CreatedAtUtc.Month == mes.Month));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not load clientes dashboard data.");
+            loadError = "No fue posible cargar el panel de clientes en este momento.";
+        }
+    }
+}

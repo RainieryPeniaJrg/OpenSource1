@@ -1,0 +1,101 @@
+@*
+Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
+
+All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
+*@
+@page "/notificaciones"
+@attribute [Authorize(Roles = ApplicationRoles.Administrator + "," + ApplicationRoles.Supervisor)]
+@using OpenSource1.Application.Features.Notificaciones
+@using OpenSource1.Blazor.Services
+@inject NotificacionesApiClient Api
+@inject IHttpContextAccessor ContextAccessor
+
+<PageTitle>Notificaciones – AxionERP</PageTitle>
+<section class="ax-notificaciones space-y-6" aria-labelledby="notificaciones-title">
+    <header><h1 id="notificaciones-title" class="text-2xl font-bold">Notificaciones</h1>
+        <p>Ventas recibidas y tu lectura personal. Las lecturas no cambian la factura ni la lectura de otras personas.</p></header>
+    @if (data is null)
+    {
+        <div role="status" data-ax-notificaciones-state="@stateCode">@Message(stateCode)</div>
+        @if (stateCode == "sesion_no_valida") { <a href="/account/login">Iniciar sesión</a> }
+        else { <a href="@PageUrl(Pagina ?? 1)" class="underline">Volver a consultar</a> }
+    }
+    else
+    {
+        @if (Estado is not null) { <p role="status">@Message(Estado)</p> }
+        <form method="get" action="/notificaciones" class="flex flex-wrap items-end gap-4">
+            <div><label for="notificaciones-unread">Lectura</label>
+                <select id="notificaciones-unread" name="soloNoLeidas" class="block rounded border p-2">
+                    <option value="false" selected="@(!SoloNoLeidas)">Todas</option>
+                    <option value="true" selected="@SoloNoLeidas">Sólo no leídas</option>
+                </select>
+            </div>
+            <button type="submit" class="ax-notificaciones-button">Filtrar</button>
+        </form>
+        <div data-ax-notificaciones-protected>
+            <form method="post" action="/notificaciones/leidas" data-ax-notificaciones-action class="space-y-2">
+                <AntiforgeryToken />
+                <input type="hidden" name="pagina" value="@data.Pagina" />
+                <input type="hidden" name="soloNoLeidas" value="@(SoloNoLeidas ? "true" : "false")" />
+                <button type="submit" class="ax-notificaciones-button">Marcar todas las recibidas hasta ahora</button>
+                <p>Incluye otras páginas y filtros; sólo cambia tu lectura</p>
+            </form>
+            <p class="mt-4">@data.Total recibidas · página @data.Pagina de @data.TotalPaginas</p>
+            @if (data.Items.Count == 0) { <p class="py-6">No hay notificaciones con este filtro.</p> }
+            else
+            {
+                <ul class="space-y-3 py-4">
+                @foreach (var row in data.Items)
+                {
+                    <li data-ax-notificacion="@row.EventId" data-leida="@(row.Leida ? "true" : "false")" class="rounded border p-4">
+                        <a href="@($"/facturas-venta/{Uri.EscapeDataString(row.FacturaId)}")" class="font-semibold underline">Factura @row.FacturaId</a>
+                        <p>@row.Total.ToString("N2") @row.Moneda · <time datetime="@row.FechaEvento.ToString("O")">@row.FechaEvento.ToString("dd/MM/yyyy HH:mm") UTC</time></p>
+                        <p>@(row.Leida ? "Leída" : "No leída")</p>
+                        @if (!row.Leida)
+                        {
+                            <form method="post" action="@($"/notificaciones/{row.EventId}/leida")" data-ax-notificaciones-action>
+                                <AntiforgeryToken />
+                                <input type="hidden" name="pagina" value="@data.Pagina" />
+                                <input type="hidden" name="soloNoLeidas" value="@(SoloNoLeidas ? "true" : "false")" />
+                                <button type="submit" class="ax-notificaciones-button">Marcar como leída</button>
+                            </form>
+                        }
+                    </li>
+                }
+                </ul>
+            }
+            <nav aria-label="Paginación de notificaciones" class="flex gap-4">
+                @if (data.Pagina > 1) { <a href="@PageUrl(data.Pagina-1)" class="underline">Anterior</a> }
+                @if (data.Pagina < data.TotalPaginas) { <a href="@PageUrl(data.Pagina+1)" class="underline">Siguiente</a> }
+            </nav>
+        </div>
+    }
+</section>
+@code {
+    [SupplyParameterFromQuery(Name="pagina")] public int? Pagina {get;set;}
+    [SupplyParameterFromQuery(Name="soloNoLeidas")] public bool SoloNoLeidas {get;set;}
+    [SupplyParameterFromQuery(Name="estado")] public string? Estado {get;set;}
+    private NotificacionesPagina? data;
+    private string? stateCode;
+    protected override async Task OnParametersSetAsync()
+    {
+        data=null;
+        var ct=ContextAccessor.HttpContext?.RequestAborted ?? default;
+        try
+        {
+            var result=await Api.ConsultarAsync(new(Pagina ?? 1,20,SoloNoLeidas),ct);
+            data=result.Status==200 ? result.Data : null; stateCode=result.Code;
+        }
+        catch(OperationCanceledException) when(ct.IsCancellationRequested) { throw; }
+        catch(Exception) { stateCode="error_local"; }
+    }
+    private string PageUrl(int page)=>$"/notificaciones?pagina={page}&soloNoLeidas={(SoloNoLeidas?"true":"false")}";
+    private static string Message(string? state)=>state switch {
+        "sesion_no_valida"=>"Tu sesión ya no es válida. Inicia sesión para consultar las notificaciones.",
+        "acceso_denegado"=>"No tiene acceso a las notificaciones. El resto de su sesión ERP permanece disponible.",
+        "servicio_no_disponible"=>"El servicio no está disponible. No se muestra un número ni datos anteriores; vuelve a consultar.",
+        "leida"=>"Lectura guardada. Sólo cambió tu lectura personal.",
+        "no_existe"=>"La notificación ya no está disponible. Vuelve a consultar.",
+        "datos_no_validos"=>"Los filtros no son válidos. Vuelve a consultar desde la primera página.",
+        _=>"No se pudieron consultar las notificaciones. Vuelve a consultar." };
+}

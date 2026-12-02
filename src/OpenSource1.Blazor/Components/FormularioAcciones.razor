@@ -1,0 +1,24 @@
+@*
+Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
+
+All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
+*@
+@* FormularioAcciones — botones de la página-tarjeta, DENTRO del EditForm (Fix-Features B1). *@
+<div class="mt-6 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-5 dark:border-slate-700">
+    @if (!Deshabilitado)
+    {
+        <button type="submit" data-testid="guardar" class="btn-press rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-700">@TextoGuardar</button>
+    }
+    @if (LimpiarHref is not null)
+    {
+        <a href="@LimpiarHref" data-testid="limpiar" class="btn-press rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-sm hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300">Limpiar campos</a>
+    }
+    <a href="@CancelarHref" data-testid="cancelar" class="btn-press rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-sm hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300">Cancelar</a>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string CancelarHref { get; set; } = "/";
+    [Parameter] public string? LimpiarHref { get; set; }
+    [Parameter] public string TextoGuardar { get; set; } = "Guardar";
+    [Parameter] public bool Deshabilitado { get; set; }
+}

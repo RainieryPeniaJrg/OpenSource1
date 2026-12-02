@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "releaseId": "p3-5277cefb29f4ad88",
+  "sourceManifestSha256": "5277cefb29f4ad88079bf1936ebecc2dc2b0b325a5af3a9ae040afb866815846",
+  "platform": "linux/amd64",
+  "images": {
+    "bootstrap": {
+      "localTag": "axionerp-bootstrap:p3-5277cefb29f4ad88",
+      "localImageId": "sha256:167a9c7c6de3e8a1beee63bb0092dd406be35d1aa3226153634ea284c9f0eddf",
+      "effectiveReference": "sha256:167a9c7c6de3e8a1beee63bb0092dd406be35d1aa3226153634ea284c9f0eddf",
+      "repository": "ghcr.io/rainierypeniajrg/axionerp-bootstrap",
+      "registryDigest": null
+    },
+    "api": {
+      "localTag": "axionerp-api:p3-5277cefb29f4ad88",
+      "localImageId": "sha256:8357ec906541bbfeb0ccd3108948646720da2db29bdbe736961e02fc61b21eed",
+      "effectiveReference": "sha256:8357ec906541bbfeb0ccd3108948646720da2db29bdbe736961e02fc61b21eed",
+      "repository": "ghcr.io/rainierypeniajrg/axionerp-api",
+      "registryDigest": null
+    },
+    "web": {
+      "localTag": "axionerp-blazor:p3-5277cefb29f4ad88",
+      "localImageId": "sha256:be7a1cf67dba9465cac63003f4afe8fb69310ab8ddab07e478391874d72d532b",
+      "effectiveReference": "sha256:be7a1cf67dba9465cac63003f4afe8fb69310ab8ddab07e478391874d72d532b",
+      "repository": "ghcr.io/rainierypeniajrg/axionerp-blazor",
+      "registryDigest": null
+    },
+    "worker": {
+      "localTag": "axionerp-worker:p3-5277cefb29f4ad88",
+      "localImageId": "sha256:25a31a1b0476a6b8257bf846d30a0ab08d4ce222c5424addeec8fd6ebae1f744",
+      "effectiveReference": "sha256:25a31a1b0476a6b8257bf846d30a0ab08d4ce222c5424addeec8fd6ebae1f744",
+      "repository": "ghcr.io/rainierypeniajrg/axionerp-worker",
+      "registryDigest": null
+    },
+    "gateway": {
+      "localTag": "axionerp-gateway:p3-5277cefb29f4ad88",
+      "localImageId": "sha256:44fb125448daa80c2bd968e3958b5004f7ec57954fc271a8b2b1333f838cad11",
+      "effectiveReference": "sha256:44fb125448daa80c2bd968e3958b5004f7ec57954fc271a8b2b1333f838cad11",
+      "repository": "ghcr.io/rainierypeniajrg/axionerp-gateway",
+      "registryDigest": null
+    }
+  },
+  "baseImages": [
+    "caddy:2-alpine@sha256:e70b164da81ef698b3ad19af799ea6086ce6d9e48ed4079eb9fe26f6fbf14ee5",
+    "mcr.microsoft.com/dotnet/aspnet:10.0.8@sha256:8c0b6857eab7b2aa57884c839bf4678414606bd7d17370f18a842ac5cf414711",
+    "mcr.microsoft.com/dotnet/sdk:10.0@sha256:747cbade5bfd918a175ac32f8f1d931edec2c7d0d5397a3de72eaef1ac1f66d2",
+    "node:24.22.3-trixie-slim@sha256:af02d57b57719b9657a45199a79264a9437940cd55b3c7b3fc99615654f124a0"
+  ],
+  "infrastructureImages": [
+    "postgres:17@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f",
+    "rabbitmq:4.3.7-management@sha256:8e913a7748f808be4ce117c3df11817935775bcd83934d4de92441a7e93e9899",
+    "tailscale/tailscale:v1.104.7@sha256:91b7c58cbce2f1273f1d76046892fcd45b8cdd5efe70a45c8ede53d041e89688"
+  ]
+}
