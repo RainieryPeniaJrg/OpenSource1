@@ -1,5 +1,5 @@
 {
-  "scope": "Current direct project references only; not full transitive/runtime/OS SBOM",
+  "scope": "Current direct references only; not SBOM",
   "references": [
     {
       "project": "src/OpenSource1.Api/OpenSource1.Api.csproj",

@@ -1,13 +1,31 @@
 {
-  "phase": "PREPARED_SANITIZED_SOURCE_NOT_YET_COMMITTED_OR_PUSHED",
-  "sourceCandidateBase": "f82ae237e9409ed02f3ab276661abe2698678057",
-  "sourceGitBranch": null,
-  "sourcePublicCommit": null,
-  "registrySixImagesPublished": false,
-  "tailnetDeploymentClaimedAtPackaging": false,
-  "formalT6Accepted": false,
-  "formalT7Accepted": false,
-  "backupRestoreClaimed": false,
-  "retentionRequirement": "Each deployed version remains public during deployment and at least twelve months after cessation; preserve explicit source and notices.",
-  "retentionCustodian": "RainieryPeniaJrg/OpenSource1 owner"
+  "schemaVersion": 1,
+  "publicationKind": "OWNER_AUTHORIZED_REVIEW_SOURCE_NOT_FINAL_RELEASE",
+  "publicParent": "02b11dea60b6171093ec7d600a6f093c44a68199",
+  "validation": {
+    "candidateBootstrapMethodsPassed": 308,
+    "candidateSubtestEventsPassed": 286,
+    "copyBootstrapExecutionClaim": false,
+    "fullSmokeAccepted": false,
+    "fullPublicPythonGreen": false,
+    "T6Accepted": false,
+    "T7FormalAccepted": false,
+    "P01FormalVerified": false,
+    "L01FinalAcceptance": false,
+    "restoreOffHostVerified": false,
+    "newSixImageRegistryDistributionVerified": false,
+    "buildEvidence": "See pull request body; compilation is not test execution"
+  },
+  "deployment": "Existing Tailnet deployment is unchanged; this source PR does not redeploy it.",
+  "sourceChanges": "Adds current R1 Core, Application and Blazor source contracts and tests; historical outcomes are not newly executed cases.",
+  "protectedPGWindow": "CLOSED",
+  "mergeOrReleaseApprovedByThisFile": false,
+  "excludedVerificationScope": "Legacy/E2E/document-generation harness and controlled rotation-test/private inputs are not part of this sanitized public-source cohort.",
+  "publicPythonCohort": {
+    "originalSelected": 263,
+    "dependencyAvailable": 253,
+    "controlledUnavailable": 10,
+    "full263Green": false,
+    "purpose": "Restore missing pure attestation-module dependency; actual post-fix result is recorded separately."
+  }
 }

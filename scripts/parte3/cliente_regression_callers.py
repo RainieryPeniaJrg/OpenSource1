@@ -97,12 +97,60 @@ def caller_contract(name):
     return CONTRACTS.get(name.partition('(')[0])
 
 
+_DIARIO_SOURCE=SM+'Blazor/LineaDiarioFormularioTests.cs'
+_DIARIO_PREFIX='OpenSource1.SmokeTests.Blazor.LineaDiarioFormularioTests.Formulario_'
+_DIARIO_INPUTS={
+    _DIARIO_SOURCE:'513c027afe62674f4a763b194f7b277ecaaa5fc6ed423e344131729557d5ce1b',
+    SM+'OpenSource1.SmokeTests.csproj':'901e864296e6dbd711ba6470465c72a353e1870355c81226abfec7ad96069e5f',
+    'src/OpenSource1.Blazor/Components/Pages/DiarioInventarioLote.razor':'16761b31366c12eb014286af9363303c2139cdf35290d01d4bc6661aeecfcc63',
+    'src/OpenSource1.Blazor/Components/EntradaDecimal.cs':'0d7c60b2a91cac3a1f430493a5d58c408d401b6a74d4bea6d66e199454320a91',
+    'src/OpenSource1.Blazor/Components/EntradaFecha.cs':'43b994456fed5f962a2c9d7d3ed876199e2ef8da9fd96aebdce8f00db4948691',
+}
+_DIARIO_ROWS={
+    '100603a9-0d4b-e81b-171d-150ccb8d34b6':('ConCantidadInvalida_SeñalaElCampo(texto: "1,500")','cantidad-ambigua'),
+    'bea98d1b-9dc0-4998-59c1-a497843b0d92':('ConCantidadInvalida_SeñalaElCampo(texto: "abc")','cantidad-no-numerica'),
+    '489bf03e-6d0c-103a-00c3-52794ad1ff5e':('ConFechaEnFormatoDistintoAIso_SeñalaElCampoConUnMensaje(texto: "25/09/2026")','fecha-formato-no-iso'),
+    'be1b28ad-7ff0-4829-d4f5-8eed6d136813':('ConFechaEnFormatoDistintoAIso_SeñalaElCampoConUnMensaje(texto: "no es una fecha")','fecha-no-numerica'),
+    'e910c49d-acd6-bb20-ffde-8c77fee21754':('SinFechas_SeñalaAmbosCamposComoObligatorios','required-fechas'),
+    'aa8b863a-ad57-230a-5dab-f1ea3d1d7de7':('ConDatosValidos_NoTieneErrores_YExponeLosValoresInterpretados','fechas-cantidad-costo-validos-y-getters'),
+    'c5876946-9801-678b-38f5-ba82024151b8':('ConCostoUnitarioInvalido_SeñalaElCampo','costo-ambiguo'),
+    '9cf2544a-c2af-1eaf-0feb-cf5f245672d4':('CostoUnitarioVacio_NoEsError_YCostoUnitarioEsNull','costo-null-sin-parser-de-costo'),
+    '6879a51a-0d78-d8f1-8591-68617d10a946':('SinCantidad_LaSeñalaComoObligatoria','required-cantidad'),
+    '5658e1da-4c3a-a26b-3f00-647b0f3d463f':('ConCantidadCeroONegativa_SeñalaElCampo','cantidad-cero'),
+}
+
+
+def diary_form_contract(root,row,observed):
+    from .cliente_regression_applicability import safe_digest
+    entry=_DIARIO_ROWS.get(row['id'])
+    if entry is None or _DIARIO_PREFIX+entry[0]!=row['name']:
+        raise ConfigError('Wrong Smoke exact native pair')
+    for path,pin in _DIARIO_INPUTS.items():
+        if observed.get(path)!=pin or safe_digest(root,path)!=pin:
+            raise ConfigError('Unbound Smoke semantic input: '+path)
+    # The nested type is instantiated, not the enclosing component. The test
+    # class has no custom setup or fixture. TryValidateObject evaluates property
+    # attributes before calling IValidatableObject.Validate.
+    edges=['FormularioValido','new DiarioInventarioLote.LineaForm','Validar','Validator.TryValidateObject']
+    branch=entry[1]
+    if branch.startswith('required-'):
+        edges.append('RequiredAttribute')
+    else:
+        edges.extend(['LineaForm.Validate','EntradaFecha.TryParse','DateOnly.TryParseExact',
+                      'EntradaDecimal.TryParse','EntradaDecimal.TryParseInterno'])
+    return {'mode':'direct-data-annotations','branch':branch,'edges':edges,'inputs':dict(_DIARIO_INPUTS),
+            'historicalGaps':['VSTEST_MATERIAL_RUNNER','BLAZOR_COPY_AND_FRAMEWORK_DATA_ANNOTATIONS']}
+
+
 def smoke_source_bindings(root, cases, paths, observed, exclusions):
     """Bind exact roster rows to declarations, without inferring non-use from silence."""
     import re
     from collections import defaultdict
     from .cliente_regression_applicability import safe_digest, safe_file
     from .cliente_regression_evidence import require
+    from .cliente_regression_core import TEST as CORE_TEST, contract as core_contract
+    from .cliente_regression_application import SOURCES as APP_TESTS, contract as app_contract
+    from .cliente_regression_blazor_value import SOURCES as BV_TESTS, SCOPE as BV_SCOPE, contract as bv_contract
 
     prefix='tests/OpenSource1.SmokeTests/'
     selected=defaultdict(list)
@@ -166,8 +214,23 @@ def smoke_source_bindings(root, cases, paths, observed, exclusions):
                          'pending':['EFFECTIVE_TRANSITIVE_CLOSURE_NOT_PROVEN']}
         for row,member in rows:
             key=(row['id'],row['name']);require(key not in bindings,'Duplicate Smoke native pair')
-            bindings[key]=data[member]
+            binding=data[member]
+            if name==_DIARIO_SOURCE:
+                contract=diary_form_contract(root,row,observed)
+                binding={**binding,'semanticContract':contract,'pending':contract['historicalGaps']}
+            elif name.startswith(CORE_TEST) and name not in exclusions:
+                contract=core_contract(root,row,binding,observed)
+                binding={**binding,'scope':'EFFECTIVE_CORE_SOURCE_CONTRACT',
+                         'semanticContract':contract,'pending':contract['historicalGaps']}
+            if name in APP_TESTS:
+                contract=app_contract(root,row,binding,observed)
+                binding={**binding,'scope':'EFFECTIVE_APPLICATION_SOURCE_CONTRACT',
+                         'semanticContract':contract,'pending':contract['historicalGaps']}
+            if name in BV_TESTS:
+                contract=bv_contract(root,row,binding,observed)
+                binding={**binding,'scope':BV_SCOPE,'semanticContract':contract,'pending':contract['historicalGaps']}
+            bindings[key]=binding
     return bindings
 # Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
-# 
+#
 # All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
