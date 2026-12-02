@@ -24,6 +24,13 @@ tests/OpenSource1.SmokeTests/Api/UsersApiTests.cs
 tests/OpenSource1.SmokeTests/TestInfrastructure/PostgresTestFixture.cs'''.splitlines())
 REGRESSION = frozenset({
     'scripts/parte3/cliente_regression_callers.py',
+    'scripts/parte3/cliente_regression_core.py',
+    'tests/bootstrap/test_cliente_regression_core_r2.py',
+    'tests/bootstrap/test_cliente_regression_core_material_r2.py',
+    'scripts/parte3/cliente_regression_application.py',
+    'tests/bootstrap/test_cliente_regression_application_r2.py',
+    'scripts/parte3/cliente_regression_blazor_value.py',
+    'tests/bootstrap/test_cliente_regression_blazor_value_r2.py',
     'tests/bootstrap/test_cliente_regression_callers_r2.py',
     'scripts/parte3/cliente_regression_resolution.py',
     'scripts/parte3/cliente_regression_evidence.py',
@@ -299,11 +306,10 @@ def applicability(root, e, index, baseline, components, c2, c5, plan, proof):
     matrix={}; pending=[]
     refresh=focal_evidence(root,e,refs['focals'],clr,components)
     from .cliente_regression_resolution import mechanical_focals, api_recapture
-    refresh.update(mechanical_focals(root,e,refs['mechanical'],clr,components))
+    mechanical=mechanical_focals(root,e,refs['mechanical'],clr,components)
     retained_p3={**c5src,**c5before['bins']}
     api=api_recapture(root,e,refs['apiRecapture'],components['Parte3']['cases'],retained_p3)
-    for native in api['cases']:
-        refresh['Parte3',native['id'],native['name']]=api
+    api_pairs={(n['id'],n['name']) for n in api['cases']}
 
     def row(key, needed, observed, epoch, strength, required=True, constraints=(), **details):
         checks=compare_inputs(needed,current,observed)
@@ -345,19 +351,57 @@ def applicability(root, e, index, baseline, components, c2, c5, plan, proof):
             projectReferences=sorted(projects),sourceCases=subsets,resolver=resolver)
         cases=[]; cohorts={}; factory=[]
         smoke=smoke_source_bindings(root,components[artifact]['cases'],src,observed,EXCLUDED) if artifact=='Smoke' else {}
+        from .cliente_regression_blazor_value import SCOPE as BV_SCOPE, MATERIAL as BV_MATERIAL, validate_pairs as validate_bv
         if artifact=='Smoke':
             require(len(smoke)==2093 and len({v['class'] for v in smoke.values()})==184
                     and sum(v['scope']=='NATIVE_METADATA_ONLY' for v in smoke.values())==74,
                     'Wrong Smoke exact source roster')
+            from .cliente_regression_core import validate_core_pairs, shared_prerequisites
+            core = [r for r in components[artifact]['cases']
+                    if smoke[r['id'],r['name']]['scope']=='EFFECTIVE_CORE_SOURCE_CONTRACT']
+            validate_core_pairs(core)
+            matrix[artifact]['coreSharedPrerequisites'] = shared_prerequisites(core, entries)
+            from .cliente_regression_application import validate_pairs, SHARED as APP_SHARED, MATERIAL as APP_MATERIAL
+            app_cases=[r for r in components[artifact]['cases']
+                       if smoke[r['id'],r['name']]['scope']=='EFFECTIVE_APPLICATION_SOURCE_CONTRACT']
+            validate_pairs(app_cases)
+            app_pairs={(r['id'],r['name']) for r in app_cases}
+            matrix[artifact]['applicationMaterialPrerequisites']={
+                'basis':'C2_AUTHENTIC_TRX_NOT_HISTORICAL_MODULE_LOADS',
+                'partitions':[g['trx'] for g in entries if any((r['id'],r['name']) in app_pairs for r in g['cases'])],
+                'attributes':{k:{'consumer':why,'pairs':sorted(p for p in app_pairs if k in smoke[p]['pending'])}
+                              for k,why in {**APP_SHARED,**APP_MATERIAL}.items()}}
+            bv_cases=[r for r in components[artifact]['cases'] if smoke[r['id'],r['name']]['scope']==BV_SCOPE]
+            validate_bv(bv_cases)
+            bv_pairs={(r['id'],r['name']) for r in bv_cases}
+            matrix[artifact]['blazorValueMaterialPrerequisites']={
+                'basis':'C2_AUTHENTIC_TRX_NOT_HISTORICAL_MODULE_LOADS',
+                'partitions':[g['trx'] for g in entries if any((r['id'],r['name']) in bv_pairs for r in g['cases'])],
+                'attributes':{k:{'consumer':why,'pairs':sorted(p for p in bv_pairs if k in smoke[p]['pending'])}
+                              for k,why in BV_MATERIAL.items()}}
         for native in components[artifact]['cases']:
             name=native['name']; focal=refresh.get((artifact,native['id'],name)); contract=caller_contract(name)
-            if contract:contract.verify(root,observed)
+            binding=smoke.get((native['id'],name))
+            semantic=binding.get('semanticContract') if binding else None
+            resolved_case=semantic if binding and binding['scope'] in (
+                'EFFECTIVE_CORE_SOURCE_CONTRACT','EFFECTIVE_APPLICATION_SOURCE_CONTRACT',BV_SCOPE) else None
+            if resolved_case:
+                # The resolved source contract supersedes the earlier coarse
+                # direct-Core classification, not its historical native result.
+                contract=None
+            retained_api=artifact=='Parte3' and (native['id'],name) in api_pairs
+            retained=mechanical.get((artifact,native['id'],name))
+            if contract and not retained_api:contract.verify(root,observed)
             if artifact=='Parte3':require(contract is not None,'Missing Parte3 caller contract for '+name)
             if contract and artifact=='Parte3' and 'mvc' in contract.edges:factory.append((native['id'],name))
             needed,gaps=caller_inputs(role,name,contract,src,bin_)
-            binding=smoke.get((native['id'],name))
             if binding and not contract:
                 gaps=binding['pending']
+            if semantic:
+                if resolved_case:
+                    needed={asm} | set(semantic['inputs'])
+                else:
+                    needed.update(semantic['inputs'])
             if artifact=='Parte3' and contract and contract.edges&{'pg','mvc','rabbit','infra','application','ef','bootstrap','database'}:
                 # Direct SQL/AMQP and API cases use the frozen setup/production
                 # sources and the C5-observed managed artifacts, not a borrowed
@@ -366,28 +410,39 @@ def applicability(root, e, index, baseline, components, c2, c5, plan, proof):
             if focal:
                 needed=base_needed if artifact=='AmpliacionCurrent' else needed
                 gaps=[]
-            shared=(artifact=='Parte3' and contract is not None and contract.mode in api['modes'] and 'mvc' in contract.edges
+            shared=(artifact=='Parte3' and not api['applicability']['pending'] and contract is not None and contract.mode in api['modes'] and 'mvc' in contract.edges
                     and all(api['captures'][p]['sha256']==observed[p] for p in contract.sources))
             comparison={**observed,api['manifest']:api['captures'][api['manifest']]['sha256']} if shared else observed
+            if retained_api:
+                comparison={p:api['captures'][p]['sha256'] for p in needed if p in api['captures']}
+                gaps=api['applicability']['pending']
+            if retained:
+                if artifact=='AmpliacionCurrent':needed=base_needed
+                comparison=retained['comparison']
+                gaps=retained['applicability']['pending']
             state=resolution_status(needed,current,comparison,focal['covers'] if focal else set())
             status=state['status'] if required else 'HISTORICAL_ONLY'
-            if required and gaps:status='MATERIAL_PENDING' if contract else 'UNRESOLVED_CALLER'
+            if required and gaps:status='MATERIAL_PENDING' if contract or semantic or retained else 'UNRESOLVED_CALLER'
             cohort=cohorts.setdefault(tuple(sorted(state['pending']+gaps)),len(cohorts))
-            cases.append({'id':native['id'],'name':name,'status':status,'caller':contract.mode if contract else None,
-                          'edges':sorted(contract.edges) if contract else [],'inputCohort':cohort,
+            cases.append({'id':native['id'],'name':name,'status':status,'caller':contract.mode if contract else resolved_case['mode'] if resolved_case else None,
+                          'edges':sorted(contract.edges) if contract else resolved_case['edges'] if resolved_case else [],'inputCohort':cohort,
                           **({'sourceBinding':binding} if binding else {}),
                           **({'callerSources':{p:observed[p] for p in sorted(contract.sources)}} if contract else {}),
                           **({'sharedHostPrerequisite':{'proof':api['producer'],'rootResolution':api['rootResolution'],
                               'mode':contract.mode,'input':api['manifest'],'basis':'CURRENT_DERIVED_ROOT_NOT_HISTORICAL_LOAD'}} if shared else {}),
-                          **({'producer':focal['producer']} if focal else {})})
+                          **({'producer':focal['producer']} if focal else {}),
+                          **({'retainedApiCapture':{'proof':api['producer'],'mode':api['caseModes'][native['id']]}} if retained_api else {})})
+            if retained:
+                cases[-1]['retainedMechanicalRun']=retained['applicability']['run']
+                matrix[artifact].setdefault('mechanicalRunApplicability',retained['applicability'])
         matrix[artifact].update(cases=cases,unresolvedInputsByCohort=[list(k) for k in cohorts])
         if artifact=='Parte3':
+            matrix[artifact]['apiCaptureApplicability']=api['applicability']
             require(len(factory)==26,'Parte3 factory caller count differs')
             matrix[artifact]['factoryPairs']=sorted(factory)
         if artifact=='AmpliacionCurrent':
-            components[artifact]['priorProducer']=components[artifact]['producer']
-            components[artifact]['producer']=refs['mechanical']['runs'][artifact]['proof']
-            matrix[artifact]['epoch']=components[artifact]['producer']
+            components[artifact]['mechanicalProducer']=refs['mechanical']['runs'][artifact]['proof']
+            matrix[artifact]['epoch']=components[artifact]['mechanicalProducer']
         question=required and any(c['status'] in ('MATERIAL_PENDING','UNRESOLVED_CALLER') for c in cases)
         matrix[artifact]['status']='PENDING' if question else 'APPLICABLE_AT_CAPTURED_LAYER' if required else 'HISTORICAL_ONLY'
         if question and artifact not in pending:pending.append(artifact)
@@ -403,25 +458,12 @@ def applicability(root, e, index, baseline, components, c2, c5, plan, proof):
         ['Superseded for applicability by the N1 selection plus regression-only controls'])
     scripts={n for n in n1src if n.startswith(('scripts/parte3/','tests/bootstrap/')) and n.endswith('.py')}
     row('BootstrapN1',scripts|{DRIVER},n1src,refs['n1Boot'],'N1 selected source and actual method/subtest roster',False)
-    fresh=Path(refs['currentBoot']['path']).parent
-    require(e.artifact(refs['currentBoot'],sealed=True)==e.sibling(fresh,'native-unittest.json'),'Wrong current Bootstrap artifact')
-    boot,actual=boot_report(e,fresh,259,263)
-    require(actual-roster==({'test_cliente_regression_applicability_r2.RegressionApplicabilityTests.'+method for method in (
-        'test_required_missing_dependency_is_not_equivalent','test_changed_fixture_and_selection_are_not_equivalent',
-        'test_irrelevant_change_does_not_invalidate_component')}|{'test_cliente_regression_resolution_r2.RegressionResolutionTests.'+method for method in (
-        'test_unused_candidate_does_not_block_observed_required_input','test_unobserved_material_dependency_is_pending',
-        'test_focal_execution_overrides_only_its_validated_case')}|{'test_cliente_regression_callers_r2.CallerClosureTests.'+method for method in (
-        'test_direct_handler_does_not_use_api_factory','test_factory_retains_collection_and_docs_mode',
-        'test_unknown_case_does_not_inherit_mode_by_prefix','test_css_and_pdf_do_not_share_dependencies',
-        'test_audited_fixture_source_drift_rejects','test_direct_store_retains_pg_but_not_mvc',
-        'test_registration_does_not_assert_broker_contact')}) and roster < actual,'Wrong current Bootstrap attribution')
-    boot_source=json.loads(e.sibling(fresh,'source.json').read_text())
-    boot_inputs=set(baseline)|scripts|REGRESSION
-    require(set(boot_source['files'])==boot_inputs and boot_source['epoch']==boot['sourceEpoch'],
-            'Missing current Bootstrap dependency or wrong source epoch')
-    current.update({n:digest(safe_file(root,n)) for n in scripts})
+    from .cliente_regression_resolution import current_bootstrap
+    boot,actual,boot_source=current_bootstrap(root,e,refs['currentBoot'],roster)
+    boot_inputs=set(boot_source['files'])
+    current.update({n:digest(safe_file(root,n)) for n in boot_inputs})
     components['BootstrapCurrent']={'mode':'EXECUTED_SEPARATELY','methods':boot['methods'],'subtests':boot['subtestEvents'],
-                                    'additionsSinceN1':sorted(actual-roster)}
+                                    'additionsSinceN1':sorted(actual-roster),'sourceEpoch':boot['sourceEpoch']}
     row('BootstrapCurrent',boot_inputs,source_digests(boot_source['files']),refs['currentBoot'],
         'Current selected UNIT/admission source and native roster; no live T5 install')
 
@@ -481,8 +523,12 @@ def applicability(root, e, index, baseline, components, c2, c5, plan, proof):
             and 'Ran 1 test' in native_log and native_log.rstrip().endswith('OK'),'Incomplete N1 integral execution')
     components['DeployedN1']={'mode':'RETAINED_SEPARATE_RUNTIME','browser':ordinary+catalogue[:1],
                                'catalogueExecutions':catalogue,'integral':[native_name],'imageIds':images}
-    row('DeployedN1',deployed_paths,source,refs['n1Journey'],'Binding2 at native execution; regression arm excluded by AST equivalence',
-        constraints=[] if driver_equal else ['Journey/install driver AST differs'],applicationContext=sorted(app_paths))
+    from .cliente_regression_resolution import n1_local_equivalence
+    equivalence=n1_local_equivalence(refs['n1Journey']['sha256'],driver_equal and selection['enabled'],source,current,deployed_paths)
+    row('DeployedN1',deployed_paths-set(equivalence),source,refs['n1Journey'],
+        'Retained Binding2; exact local installer projection, not a new execution',
+        constraints=[] if driver_equal else ['Journey/install driver AST differs'],applicationContext=sorted(app_paths),
+        installerBranchApplicability=equivalence)
     node_exit=e.sibling(n1boot.parent,'node.exit').read_text().strip()
     node_log=e.sibling(n1boot.parent,'node.log').read_text()
     require(node_exit=='0' and all(re.search(r'^(?:#|ℹ) '+s+r'$',node_log,re.M)
@@ -494,5 +540,5 @@ def applicability(root, e, index, baseline, components, c2, c5, plan, proof):
     row('NodePolling',node_paths,n1src,refs['n1Final'],'N1 selected bytes and raw TAP counts')
     return matrix,pending
 # Unless explicitly acquired and licensed from Licensor under another license, the contents of this file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as allowed by the RPL, and You may not copy or use this file in either source code or executable form, except in compliance with the terms and conditions of the RPL.
-# 
+#
 # All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES, INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights and limitations under the RPL.
